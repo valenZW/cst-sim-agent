@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# CST project artifacts (never commit local projects/results)
+*.cst
+*.cst.bak
+*.step
+*.sab
+
+# Local environment
+.env
+.venv/
+venv/
+
+# Claude plugin cache
+.claude/

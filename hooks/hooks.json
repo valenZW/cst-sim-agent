@@ -1,0 +1,51 @@
+{
+  "description": "cst-sim-agent 约束机制化：按需注入铁律（仅调用 cst_* 工具时触发——PreToolUse 写VBA前 / PostToolUse VBA后+建模后 / Stop 涉CST收尾沉淀）",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*cst_execute_vba",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/pre_vba.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__.*cst_execute_vba",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/post_vba.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*cst_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/post_mutate.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/stop_check.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

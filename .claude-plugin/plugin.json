@@ -1,0 +1,19 @@
+{
+  "name": "cst-sim-agent",
+  "version": "0.1.0",
+  "description": "CST Studio Suite simulation automation — MCP server, version management, and domain knowledge for CAD modeling, material setup, solver control, and post-processing.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "cst-sim-agent contributors"
+  },
+  "keywords": [
+    "cst",
+    "simulation",
+    "electromagnetic",
+    "microwave",
+    "mcp",
+    "automation"
+  ],
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills/"
+}

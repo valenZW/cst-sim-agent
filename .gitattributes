@@ -1,0 +1,3 @@
+# 统一换行策略：文本文件在 commit 时规范化为 LF，
+# checkout 时按平台转换（Windows CRLF / POSIX LF）。
+* text=auto

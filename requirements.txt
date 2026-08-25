@@ -1,0 +1,7 @@
+# cst-sim-agent dependencies
+
+# Core — MCP server framework
+mcp>=1.0.0
+
+# Windows COM — CST Studio Suite exposes a COM API on Windows
+pywin32

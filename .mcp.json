@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cst-sim": {
+      "command": "py",
+      "args": ["-3", "${CLAUDE_PLUGIN_ROOT}/src/server.py"]
+    }
+  }
+}
