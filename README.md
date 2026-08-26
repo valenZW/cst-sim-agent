@@ -50,7 +50,7 @@ CST official Python library path resolution (`src/controller.py`, `src/connectio
 
 ```bash
 # Option 1: install from the GitHub marketplace (available after publishing to GitHub)
-claude plugin marketplace add https://github.com/<your-name>/cst-sim-agent
+claude plugin marketplace add https://github.com/valuntinZW/cst-sim-agent
 claude plugin install cst-sim-agent@cst-sim-agent
 
 # Option 2: install from a local directory (development / offline)

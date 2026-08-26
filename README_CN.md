@@ -50,7 +50,7 @@ CST 官方 Python 库路径解析（`src/controller.py`、`src/connection.py`）
 
 ```bash
 # 方式一：从 GitHub marketplace 安装（发布到 GitHub 后可用）
-claude plugin marketplace add https://github.com/<your-name>/cst-sim-agent
+claude plugin marketplace add https://github.com/valuntinZW/cst-sim-agent
 claude plugin install cst-sim-agent@cst-sim-agent
 
 # 方式二：从本地目录安装（开发 / 离线）
