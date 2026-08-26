@@ -29,7 +29,7 @@ cst-sim-agent 用三层设计解决：**MCP 工具集**让自然语言驱动建�
 
 本插件源自若干 CST 自动化工程实践，经多轮内部迭代与独立盲测验收后首次公开。已通过验收的覆盖：安装与 hooks、连接真实 CST、官方贴片天线教程案例端到端、知识库与残留审查；尚未充分覆盖的：多版本 CST 兼容、更复杂模型与更多工具组合——这需要社区开发者一同验证。
 
-端到端官方案例（圆贴片天线，2–3 GHz）跑通：S11 谐振 **2.40 GHz**，与 CST 官方教程参考值（≈2.4 GHz）一致。详见 [验证报告](docs/verification-report.md)。
+端到端官方案例（圆贴片天线，2–3 GHz）跑通：S11 谐振 **2.40 GHz**，与 CST 官方教程参考值（≈2.4 GHz）一致。详见 [验证报告](docs/verification-report.md)。演示视频，见bilibili链接：https://www.bilibili.com/video/BV1CC896qEAt/
 
 技术选型与设计决策（VBA 通道为主、官方 API 为辅的取舍）见 [架构文档](docs/architecture.md)。
 

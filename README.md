@@ -29,7 +29,7 @@ cst-sim-agent solves this with a three-layer design: **an MCP toolset** lets nat
 
 This plugin grew out of several CST automation engineering projects, iterated internally over multiple rounds, and passed an independent blind acceptance test before its first public release. Verified coverage: installation & hooks, connecting to a real CST instance, the official patch-antenna tutorial end to end, knowledge base & residue review. Not yet fully covered: multi-version CST compatibility, more complex models, and more tool combinations — these need community developers to validate together.
 
-The end-to-end official example (circular patch antenna, 2–3 GHz) ran through: S11 resonance at **2.40 GHz**, matching CST's official tutorial reference value (≈2.4 GHz). See the [verification report](docs/verification-report.md).
+The end-to-end official example (circular patch antenna, 2–3 GHz) ran through: S11 resonance at **2.40 GHz**, matching CST's official tutorial reference value (≈2.4 GHz). See the [verification report](docs/verification-report.md). Watch the demo video on Bilibili: https://www.bilibili.com/video/BV1CC896qEAt/
 
 Technology selection and design decisions (VBA channel primary, official API auxiliary) are documented in the [architecture document](docs/architecture.md).
 
