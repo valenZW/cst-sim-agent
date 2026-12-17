@@ -25,11 +25,11 @@ description: This skill should be used for any CST Studio Suite simulation task 
 |------|------|
 | 🔴 写 VBA 前必查 `vba_syntax/` | 凭记忆写 CST VBA = 违规；先读插件内 `references/knowledge/vba_syntax/` 对应文件 |
 | 🔴 四条记录铁律 | ①错误原文禁摘写 ②排障第0步确认输入存在 ③超时≠故障 ④VBA后必查消息+状态 |
-| 🔴 代码注释规范 | 改 `src/*.py` 必带【文件思路】+行注释（中英文均可）+Bug编号引用 |
+| 🔴 代码注释规范 | 改 `src/*.py` 必带【文件思路】+行注释（中英文均可） |
 | 🔴 兜底查文档 | 语法库查不到 → 查 CST 官方文档（Online Help），禁止凭记忆盲试 |
 | ⚠️ MCP 不可用排障 | 先读 stderr jsonl 日志，不猜；勿用 cache 目录作判据 |
 
-> **机制化**：以上铁律已由插件 hooks **按需注入**——仅当调用 `cst_*` 工具时触发：写 VBA 前（`pre_vba`，用户可见提醒）、VBA 后（`post_vba`，含下次写前查库）、关键操作后（`post_mutate`）、涉 CST 会话收尾（`stop_check`，读 transcript 判断），见插件 `hooks/` 目录。**不调用 cst-sim-agent 不注入**；hook 只提醒不阻断；铁律的详细理由与扩展规则仍以 references 为准。
+> **机制化**：以上铁律已由插件 hooks **按需注入**——仅当调用 `cst_*` 工具时触发：写 VBA 前（`pre_vba`，`additionalContext` + `systemMessage` 双通道注入）、VBA 后（`post_vba`，含下次写前查库）、关键操作后（`post_mutate`）、涉 CST 会话收尾（`stop_check`，读 transcript 判断），见插件 `hooks/` 目录。**不调用 cst-sim-agent 不注入**；hook 只提醒不阻断；铁律的详细理由与扩展规则仍以 references 为准。
 
 ## 任务收尾流程（每次仿真后强制执行）
 
@@ -46,13 +46,13 @@ description: This skill should be used for any CST Studio Suite simulation task 
 | 资源 | 路径 | 用途 |
 |------|------|------|
 | 铁律细节 | `references/vba-rules.md` | 四条铁律全文、代码注释规范、排障、兜底查询顺序 |
-| 案例流程 | `references/case-study-flow.md` | 案例深度学习、extract_case 工具用法 |
+| 案例流程 | `references/case-study-flow.md` | 案例深度学习流程、缓存深潜与按需摘要提取 |
 | 官方文档查询 | `references/official-docs.md` | 文档地图、查询路径、已证实官方结论 |
 | 通用避坑 | `references/common-pitfalls.md` | 通用 CST 操作避坑清单（端口/网格/求解器/API 陷阱） |
 | 增量经验模板 | `references/best-practices-template.md` | 空白经验库模板，供用户 DIY 追加 |
 | 语法库 | `references/knowledge/vba_syntax/` | 8 域 VBA 权威语法（materials/ports/solver/mesh/boundaries/monitors/cad_import/postproc） |
 | 案例索引 | `references/knowledge/example_index.md` | 158 案例索引（领域+标签+求解器） |
-| 深潜缓存 | `references/knowledge/on_demand_dives/` | 35 例已提取深度分析 |
+| 深潜缓存 | `references/knowledge/on_demand_dives/` | 35 例结构化案例摘要（参数/几何/求解器配置提取） |
 | 静态手册 | `references/knowledge/仿真经验手册.md` | 跨领域经验提炼 |
 
 **加载策略**：任何仿真任务 → 必读 `references/knowledge/仿真经验手册.md` + `references/common-pitfalls.md`；写 VBA → 查对应 `references/knowledge/vba_syntax/*.md`；案例 → 查 `references/knowledge/example_index.md` → 读缓存或提取。

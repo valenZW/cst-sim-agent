@@ -20,7 +20,7 @@ src/connection.py      CST process/project lifecycle (connect, new, open, close,
 src/dezip.py           Parser for CST's private DE-ZIP container (.cst) — zipfile can't open it.
 src/popup_utils.py     Popup detect/read/dismiss. Pure Win32 (ctypes + user32.dll), zero third-party deps.
 src/popup_watchdog.py  Popup watchdog: auto-presses Enter on modal dialogs to unblock the solver.
-src/version_manager.py Checkpoint versioning: op log + named snapshots + git automation.
+src/version_manager.py Checkpoint versioning: op log + named snapshots + optional git integration (only when the project dir is itself a git repo).
 hooks/                 4 hooks (pre_vba/post_vba/post_mutate/stop_check); remind only, never block.
 skills/cst-expert/     Bundled domain-knowledge skill (SKILL.md + references/).
 docs/                  Architecture & verification docs (architecture.md / verification-report.md).
@@ -66,13 +66,15 @@ python -m py_compile src/*.py hooks/*.py
 python -c "import json,glob;[json.load(open(f,encoding='utf-8')) for f in ['.claude-plugin/plugin.json','.claude-plugin/marketplace.json','.mcp.json','hooks/hooks.json']];print('ok')"
 ```
 
+On Windows, `python` may not be on PATH — run the same commands through the launcher: `py -3 -m py_compile src/*.py hooks/*.py` (and `py -3 -c ...`).
+
 Changes touching real CST behavior can't be verified by CI — run a minimal live repro instead.
 
 ### Hard constraints
 
 - Don't bypass the `_vba_static_check` gate (blocked ops like SaveAs/Close must go through their dedicated tools, not raw VBA).
 - Don't `taskkill` CST processes (and never touch Session-0 system-service processes).
-- No new third-party runtime deps (MCP server depends only on `mcp` and `pywin32`).
+- No new third-party runtime deps (MCP server depends only on `mcp`, `fastmcp` and `pywin32`).
 - Don't commit `.cst` / `.step` / `__pycache__` (`.gitignore` covers these; self-check with `git status` before committing).
 
 ---
@@ -92,7 +94,7 @@ src/connection.py      CST 进程/工程生命周期（连接、新建、打开�
 src/dezip.py           CST .cst 私有 DE-ZIP 容器解析（Python zipfile 打不开 .cst）。
 src/popup_utils.py     弹窗检测/读取/关闭。纯 Win32（ctypes + user32.dll），零第三方依赖。
 src/popup_watchdog.py  弹窗看门狗：识别模态弹窗自动按 Enter，防求解阻塞。
-src/version_manager.py checkpoint 版本管理：操作日志 + 命名快照 + git 自动化。
+src/version_manager.py checkpoint 版本管理：操作日志 + 命名快照 + 可选 git 集成（仅当工程目录本身是 git 仓库）。
 hooks/                 4 个 hook（pre_vba/post_vba/post_mutate/stop_check），只提醒、不阻断。
 skills/cst-expert/     内嵌领域知识库 skill（SKILL.md + references/）。
 docs/                  架构与验证文档（architecture.md / verification-report.md）。
@@ -138,11 +140,13 @@ python -m py_compile src/*.py hooks/*.py
 python -c "import json,glob;[json.load(open(f,encoding='utf-8')) for f in ['.claude-plugin/plugin.json','.claude-plugin/marketplace.json','.mcp.json','hooks/hooks.json']];print('ok')"
 ```
 
+Windows 上 `python` 不一定在 PATH，用启动器跑同样的命令：`py -3 -m py_compile src/*.py hooks/*.py`（以及 `py -3 -c ...`）。
+
 涉及真实 CST 行为的改动，CI 无法验证——必须真机跑通最小复现。
 
 ### 红线
 
 - 不绕过 `_vba_static_check` 静态闸门（SaveAs/Close 等被拦截的操作用对应专用工具，不硬写 VBA）。
 - 不 `taskkill` CST 进程（先查系统服务进程，Session 0 的服务绝不能动）。
-- 不新增第三方运行时依赖（MCP server 仅依赖 `mcp`、`pywin32`）。
+- 不新增第三方运行时依赖（MCP server 仅依赖 `mcp`、`fastmcp`、`pywin32`）。
 - 不提交 `.cst` / `.step` / `__pycache__`（`.gitignore` 已覆盖，提交前 `git status` 自查）。

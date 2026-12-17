@@ -37,8 +37,8 @@ Technology selection and design decisions (VBA channel primary, official API aux
 
 - **Windows** (CST's COM interface lives on Windows)
 - **CST Studio Suite 2024/2025/2026** (2026 recommended; older versions should work but are not individually verified)
-- **Python 3.10+** (including the Windows `py` launcher — ships with the official Python installer; the MCP server starts via `py -3` and does not depend on `python` being on PATH)
-- Python dependencies: `pip install -r requirements.txt` (`mcp`, `pywin32`)
+- **Python 3.10–3.13** (CST 2026's official Python library ships wheels up to cp313; the range assumes the Windows `py` launcher, which ships with the official Python installer — the MCP server starts via `py -3` and does not depend on `python` being on PATH)
+- Python dependencies: `pip install -r requirements.txt` (`mcp`, `fastmcp`, `pywin32`)
 
 CST official Python library path resolution (`src/controller.py`, `src/connection.py`):
 1. Read the environment variable **`CST_INSTALL_DIR`** first (points to the CST installation root, e.g. `C:\Program Files\CST Studio Suite 2026`)
@@ -49,7 +49,7 @@ CST official Python library path resolution (`src/controller.py`, `src/connectio
 ## Installation
 
 ```bash
-# Option 1: install from the GitHub marketplace (available after publishing to GitHub)
+# Option 1: install from the GitHub marketplace
 claude plugin marketplace add https://github.com/valenZW/cst-sim-agent
 claude plugin install cst-sim-agent@cst-sim-agent
 
@@ -94,7 +94,7 @@ Bundled with the plugin in `skills/cst-expert/references/`:
 - `case-study-flow.md` — official example deep-learning workflow
 - `common-pitfalls.md` — general pitfall checklist (port / mesh / solver / API traps)
 - `best-practices-template.md` — blank incremental-experience template (for your own additions)
-- `knowledge/` — VBA syntax library (8 domains), 158 official-example index, 35 deep dives, experience manual
+- `knowledge/` — VBA syntax library (8 domains), 158 official-example index, 35 extracted case summaries, experience manual
 
 ## Directory structure
 

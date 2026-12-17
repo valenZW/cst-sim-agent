@@ -1,7 +1,9 @@
 # cst-sim-agent dependencies
 
-# Core — MCP server framework
+# Core — MCP server framework (src/server.py imports FastMCP from fastmcp;
+# the `mcp` package does not ship a compatible top-level `fastmcp` module)
 mcp>=1.0.0
+fastmcp>=2.0.0
 
 # Windows COM — CST Studio Suite exposes a COM API on Windows
 pywin32

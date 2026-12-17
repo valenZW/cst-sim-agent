@@ -22,7 +22,6 @@ CST Controller — cst-sim-agent 统一控制器。
 """
 
 import os
-import sys
 import math
 import logging
 from collections import OrderedDict
@@ -31,28 +30,8 @@ from typing import Dict, Any, List, Tuple, Optional
 from .connection import CSTConnection, cst_connection
 from .popup_watchdog import run_with_popup_watchdog  # execute_vba 弹窗自动确认
 
-# CST Python library path resolution：环境变量 CST_INSTALL_DIR 优先（可移植安装），
-# 否则探测常见标准安装位置。官方库路径注入必须发生在 import cst.interface 之前
-# （connection.py 的注入只在它自己被 import 后生效，本文件顶部 import cst.interface
-# 会先执行 → 这里重复注入一次，幂等无害）。
-_CST_PY_CANDIDATES = []
-_env_dir = os.environ.get("CST_INSTALL_DIR")
-if _env_dir:
-    _CST_PY_CANDIDATES.append(os.path.join(_env_dir, "AMD64", "python_cst_libraries"))
-_CST_PY_CANDIDATES += [
-    r"C:\Program Files\CST Studio Suite 2026\AMD64\python_cst_libraries",
-    r"C:\Program Files (x86)\CST Studio Suite 2026\AMD64\python_cst_libraries",
-    r"C:\Program Files\CST Studio Suite 2025\AMD64\python_cst_libraries",
-    r"C:\Program Files (x86)\CST Studio Suite 2025\AMD64\python_cst_libraries",
-    r"C:\Program Files\CST Studio Suite 2024\AMD64\python_cst_libraries",
-    r"C:\Program Files (x86)\CST Studio Suite 2024\AMD64\python_cst_libraries",
-]
-for _p in _CST_PY_CANDIDATES:
-    if os.path.exists(_p):
-        sys.path.insert(0, _p)
-        break
-
-import cst.interface  # noqa: E402,F401
+# 官方库路径解析与 `import cst.interface` 由 connection.py 完成（CST_INSTALL_DIR
+# 优先 + 自动探测常见安装位置）；CST 未安装时 connection.py 会抛出带指引的 ImportError。
 
 # HAS_MZCST 兼容位：恒为 True，表示「官方 API 可用」。
 HAS_MZCST = True
@@ -219,8 +198,11 @@ class CSTController:
 
             # add_to_history 可能被 CST 模态弹窗
             # （"Results May Get Incompatible"）阻塞——用 watchdog 包裹，出现
-            # 确认框自动发 Enter，不卡死。
-            _, handled = run_with_popup_watchdog(_run)
+            # 确认框自动发 Enter，不卡死。target_pid 限定只处理 CST 进程的窗口，
+            # 避免误伤其它程序的同名窗口。
+            _, handled = run_with_popup_watchdog(
+                _run, target_pid=self.connection.get_design_environment_pid()
+            )
             msg = "VBA executed"
             if handled:
                 msg += f"（watchdog 自动确认弹窗 {handled} 次）"
@@ -539,7 +521,9 @@ class CSTController:
         def _start() -> None:
             m3d.start_solver()
 
-        _, handled = run_with_popup_watchdog(_start)
+        _, handled = run_with_popup_watchdog(
+            _start, target_pid=self.connection.get_design_environment_pid()
+        )
         return {"success": True, "message": "SBR solver started (async)",
                 "popups_auto_dismissed": handled}
 

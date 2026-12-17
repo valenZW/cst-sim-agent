@@ -22,7 +22,7 @@ cst-sim-agent MCP Server — stdio transport for Claude Code.
   分工：Claude 按任务性质判断 project_type 传参，工具只执行不猜。
 
 Usage (registered automatically by plugin.json):
-    python src/server.py
+    py -3 src/server.py
 
 Tools exposed (52):
   Connection  : cst_connect, cst_disconnect, cst_open_project, cst_save_project,
@@ -31,13 +31,16 @@ Tools exposed (52):
   Popup       : cst_detect_popups, cst_dismiss_popup, cst_check_quiet_mode
   Geometry    : cst_create_brick, cst_create_cylinder, cst_create_sphere,
                 cst_create_cone, cst_boolean_add, cst_boolean_subtract,
-                cst_boolean_intersect, cst_delete_object, cst_set_material
+                cst_boolean_intersect, cst_delete_object, cst_set_material,
+                cst_import_step
+  Query       : cst_query_geometry, cst_get_model_tree, cst_get_materials
   Transform   : cst_transform_translate, cst_transform_rotate, cst_transform_scale
-  Materials   : cst_create_material
+  Materials   : cst_create_material, cst_create_sit_material
   Ports       : cst_create_discrete_port, cst_create_waveguide_port
   Simulation  : cst_set_frequency_range, cst_run_simulation, cst_start_solver,
-                cst_stop_solver, cst_is_solver_running, cst_get_s_parameters,
-                cst_check_status, cst_get_messages
+                cst_stop_solver, cst_is_solver_running, cst_check_status,
+                cst_get_messages
+  SBR / RCS   : cst_configure_sbr, cst_run_sbr, cst_farfield_read
   Parameters  : cst_set_parameter, cst_get_parameter, cst_parameter_sweep,
                 cst_full_history_rebuild
   VBA bridge  : cst_execute_vba
@@ -50,15 +53,18 @@ import logging
 import re
 import sys
 from pathlib import Path
-from typing import Dict, Any, Optional, List, Tuple, TYPE_CHECKING
-
-from popup_utils import detect_popups, dismiss_popup
+from typing import Dict, Any, Optional, List, Tuple
 
 # -- path setup (run from project root or src/) ---------------------------------
 _project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(_project_root))
 # 官方库路径由 connection.py 注入 sys.path，
 # 这里不再注入第三方封装库路径。
+
+try:  # 以脚本方式运行（src/ 在 sys.path[0]）
+    from popup_utils import detect_popups, dismiss_popup
+except ImportError:  # 以包方式导入（如 `from src import server`）
+    from src.popup_utils import detect_popups, dismiss_popup
 
 # -- FastMCP --------------------------------------------------------------------
 try:
@@ -83,6 +89,16 @@ mcp = FastMCP("cst-sim-agent")
 # 所有工具操作都经它透传，确保「单实例持续操作」，不因并发调用而堆叠实例。
 ctl = CSTController()
 
+
+def _vba_str(value: Any) -> str:
+    """Escape a value for interpolation inside a VBA string literal.
+
+    VBA escapes a double quote by doubling it; CR/LF are replaced with a space
+    because a line break would end the VBA statement and inject new code.
+    """
+    text = str(value).replace("\r", " ").replace("\n", " ")
+    return text.replace('"', '""')
+
 # =============================================================================
 #  CONNECTION TOOLS
 # =============================================================================
@@ -104,7 +120,7 @@ def cst_connect() -> Dict[str, Any]:
 
 @mcp.tool
 def cst_disconnect() -> Dict[str, Any]:
-    """Disconnect from CST and **close** the application (P0 fixed).
+    """Disconnect from CST and **close** the application.
 
     ctl.disconnect() 会：工程分流处置（价值工程保存 / Untitled 测试工程
     丢弃）→ design_env.close() → 验证 DE 主进程退出，结果如实透传。
@@ -249,9 +265,9 @@ def cst_create_brick(
     vba = (
         f'With Brick\n'
         f'  .Reset\n'
-        f'  .Name "{name}"\n'
-        f'  .Component "{component}"\n'
-        f'  .Material "{material}"\n'
+        f'  .Name "{_vba_str(name)}"\n'
+        f'  .Component "{_vba_str(component)}"\n'
+        f'  .Material "{_vba_str(material)}"\n'
         f'  .Xrange "{x_min}", "{x_max}"\n'
         f'  .Yrange "{y_min}", "{y_max}"\n'
         f'  .Zrange "{z_min}", "{z_max}"\n'
@@ -289,10 +305,10 @@ def cst_create_cylinder(
     vba = (
         f'With Cylinder\n'
         f'  .Reset\n'
-        f'  .Name "{name}"\n'
-        f'  .Component "{component}"\n'
-        f'  .Material "{material}"\n'
-        f'  .Axis "{axis.lower()}"\n'
+        f'  .Name "{_vba_str(name)}"\n'
+        f'  .Component "{_vba_str(component)}"\n'
+        f'  .Material "{_vba_str(material)}"\n'
+        f'  .Axis "{_vba_str(axis.lower())}"\n'
         f'  .OuterRadius "{outer_radius}"\n'
         f'  .InnerRadius "{inner_radius}"\n'
         f'  .Xcenter "{x_center}"\n'
@@ -318,7 +334,7 @@ def cst_set_material(name: str, material: str) -> Dict[str, Any]:
     —— 该对象与方法官方均无，全库（Online Help + Macros）零命中，执行必
     报 (10091)，已改。
     """
-    vba = f'Solid.ChangeMaterial "{name}", "{material}"\n'
+    vba = f'Solid.ChangeMaterial "{_vba_str(name)}", "{_vba_str(material)}"\n'
     return ctl.execute_vba(vba)
 
 
@@ -406,14 +422,14 @@ def cst_create_material(
     vba = (
         f'With Material\n'
         f'  .Reset\n'
-        f'  .Name "{name}"\n'
-        f'  .Folder "{folder}"\n'
-        f'  .Type "{material_type}"\n'
-        f'  .Epsilon "{epsilon}"\n'
-        f'  .Mu "{mu}"\n'
-        f'  .Sigma "{sigma}"\n'
-        f'  .TanD "{tan_d}"\n'
-        f'  .TanDModel "{tan_d_model}"\n'
+        f'  .Name "{_vba_str(name)}"\n'
+        f'  .Folder "{_vba_str(folder)}"\n'
+        f'  .Type "{_vba_str(material_type)}"\n'
+        f'  .Epsilon "{_vba_str(epsilon)}"\n'
+        f'  .Mu "{_vba_str(mu)}"\n'
+        f'  .Sigma "{_vba_str(sigma)}"\n'
+        f'  .TanD "{_vba_str(tan_d)}"\n'
+        f'  .TanDModel "{_vba_str(tan_d_model)}"\n'
         f'  .Create\n'
         f'End With'
     )
@@ -474,8 +490,8 @@ def cst_create_sit_material(
     vba = [
         "With Material",
         "    .Reset",
-        f'    .Name "{name}"',
-        f'    .Folder "{folder}"',
+        f'    .Name "{_vba_str(name)}"',
+        f'    .Folder "{_vba_str(folder)}"',
         '    .Type "PEC"',
         '    .SetCoatingTypeDefinition "SURFACE_IMPEDANCE_TABLE"',
     ]
@@ -487,7 +503,7 @@ def cst_create_sit_material(
             for row in rd:
                 if not row or len(row) < 5:
                     continue
-                theta, zrte, zite, zrtm, zitm = row[:5]
+                theta, zrte, zite, zrtm, zitm = (_vba_str(v) for v in row[:5])
                 vba.append(
                     f'    .AddTabulatedSurfaceImpedance "{freq:g}e9", "{theta}", '
                     f'"{zrte}", "{zite}", "{zrtm}", "{zitm}"'
@@ -557,10 +573,10 @@ def cst_create_sphere(
     vba = (
         f'With Sphere\n'
         f'  .Reset\n'
-        f'  .Name "{name}"\n'
-        f'  .Component "{component}"\n'
-        f'  .Material "{material}"\n'
-        f'  .Axis "{axis.lower()}"\n'
+        f'  .Name "{_vba_str(name)}"\n'
+        f'  .Component "{_vba_str(component)}"\n'
+        f'  .Material "{_vba_str(material)}"\n'
+        f'  .Axis "{_vba_str(axis.lower())}"\n'
         f'  .CenterRadius ({radius})\n'
         f'  .BottomRadius (0)\n'
         f'  .TopRadius (0)\n'
@@ -614,10 +630,10 @@ def cst_create_cone(
     vba = (
         f'With Cone\n'
         f'  .Reset\n'
-        f'  .Name "{name}"\n'
-        f'  .Component "{component}"\n'
-        f'  .Material "{material}"\n'
-        f'  .Axis "{ax}"\n'
+        f'  .Name "{_vba_str(name)}"\n'
+        f'  .Component "{_vba_str(component)}"\n'
+        f'  .Material "{_vba_str(material)}"\n'
+        f'  .Axis "{_vba_str(ax)}"\n'
         f'  .BottomRadius ({bottom_radius})\n'
         f'  .TopRadius ({top_radius})\n'
         f'{range_line}'
@@ -640,7 +656,7 @@ def cst_boolean_add(
         solid1, solid2: Solid names (within their components).
         component1, component2: Components of solid1 / solid2 (default "component1").
     """
-    vba = f'Solid.Add "{component1}:{solid1}", "{component2}:{solid2}"'
+    vba = f'Solid.Add "{_vba_str(component1)}:{_vba_str(solid1)}", "{_vba_str(component2)}:{_vba_str(solid2)}"'
     return ctl.execute_vba(vba)
 
 
@@ -656,7 +672,7 @@ def cst_boolean_subtract(
         solid1, solid2: Solid names (solid2 is removed from solid1).
         component1, component2: Components of solid1 / solid2.
     """
-    vba = f'Solid.Subtract "{component1}:{solid1}", "{component2}:{solid2}"'
+    vba = f'Solid.Subtract "{_vba_str(component1)}:{_vba_str(solid1)}", "{_vba_str(component2)}:{_vba_str(solid2)}"'
     return ctl.execute_vba(vba)
 
 
@@ -672,7 +688,7 @@ def cst_boolean_intersect(
         solid1, solid2: Solid names.
         component1, component2: Components of solid1 / solid2.
     """
-    vba = f'Solid.Intersect "{component1}:{solid1}", "{component2}:{solid2}"'
+    vba = f'Solid.Intersect "{_vba_str(component1)}:{_vba_str(solid1)}", "{_vba_str(component2)}:{_vba_str(solid2)}"'
     return ctl.execute_vba(vba)
 
 
@@ -687,7 +703,7 @@ def cst_delete_object(
         name: Solid name to delete.
         component: Component of the solid (default "component1").
     """
-    vba = f'Solid.Delete "{component}:{name}"'
+    vba = f'Solid.Delete "{_vba_str(component)}:{_vba_str(name)}"'
     return ctl.execute_vba(vba)
 
 
@@ -707,7 +723,7 @@ def cst_transform_translate(
     vba = (
         f'With Transform\n'
         f'  .Reset\n'
-        f'  .Name "{component}:{name}"\n'
+        f'  .Name "{_vba_str(component)}:{_vba_str(name)}"\n'
         f'  .Origin "Free"\n'
         f'  .MultipleObjects "False"\n'
         f'  .GroupObjects "False"\n'
@@ -740,7 +756,7 @@ def cst_transform_rotate(
     vba = (
         f'With Transform\n'
         f'  .Reset\n'
-        f'  .Name "{component}:{name}"\n'
+        f'  .Name "{_vba_str(component)}:{_vba_str(name)}"\n'
         f'  .Origin "Free"\n'
         f'  .Center ({center_x}, {center_y}, {center_z})\n'
         f'  .MultipleObjects "False"\n'
@@ -774,7 +790,7 @@ def cst_transform_scale(
     vba = (
         f'With Transform\n'
         f'  .Reset\n'
-        f'  .Name "{component}:{name}"\n'
+        f'  .Name "{_vba_str(component)}:{_vba_str(name)}"\n'
         f'  .Origin "Free"\n'
         f'  .Center ({center_x}, {center_y}, {center_z})\n'
         f'  .MultipleObjects "False"\n'
@@ -922,7 +938,7 @@ def cst_create_waveguide_port(
         f'  .Yrange "{y_min}", "{y_max}"\n'
         f'  .Zrange "{z_min}", "{z_max}"\n'
         f'  .Coordinates "Picks"\n'
-        f'  .Orientation "{face}"\n'
+        f'  .Orientation "{_vba_str(face)}"\n'
         f'  .Create\n'
         f'End With'
     )
@@ -956,22 +972,6 @@ def cst_run_simulation() -> Dict[str, Any]:
         return result
     except Exception as exc:
         return {"success": False, "error": str(exc)}
-
-
-@mcp.tool
-def cst_get_s_parameters(port_i: int = 1, port_j: int = 1) -> Dict[str, Any]:
-    """Read S-parameter results (S[port_i, port_j]) from the last simulation.
-
-    Returns frequency points (GHz) and dB values for plotting / analysis.
-    """
-    if not ctl.is_connected():
-        return {"success": False, "error": "Not connected to CST"}
-    # S 参数读取非本工具集目标：降级为明确 error，不抛异常、不静默失败。
-    return {
-        "success": False,
-        "error": ("S 参数读取在本环境不兼容（官方 API 无对应读取接口）。请用 "
-                  "cst_farfield_read 读远场文件，或用 execute_vba 从 CST Results 树导出。"),
-    }
 
 
 @mcp.tool
@@ -1016,14 +1016,25 @@ def cst_check_quiet_mode() -> Dict[str, Any]:
 def cst_get_messages() -> Dict[str, Any]:
     """Retrieve CST message window content (errors, warnings, info).
 
-    Useful for diagnosing simulation failures when quiet mode is on.
+    Reads the official ``Project.get_messages()``.  Useful for diagnosing
+    simulation / VBA failures when quiet mode is on.
     """
     if not ctl.is_connected():
         return {"success": False, "error": "Not connected"}
     try:
         proj = ctl.connection.get_project()
-        msgs = proj.messages() if hasattr(proj, 'messages') else []
-        return {"success": True, "messages": msgs if msgs else []}
+        # 官方 cst.interface.Project 的方法名是 get_messages()（不存在 messages()）。
+        # 官方标注返回类型为 object：统一归一成字符串列表，避免下游拿到 None/裸对象。
+        raw = proj.get_messages() if hasattr(proj, "get_messages") else None
+        if raw is None:
+            msgs: List[str] = []
+        elif isinstance(raw, str):
+            msgs = [raw] if raw.strip() else []
+        elif isinstance(raw, (list, tuple)):
+            msgs = [m if isinstance(m, str) else str(m) for m in raw]
+        else:
+            msgs = [str(raw)]
+        return {"success": True, "count": len(msgs), "messages": msgs}
     except Exception as exc:
         return {"success": False, "error": str(exc)}
 
@@ -1283,15 +1294,12 @@ from src.version_manager import VersionManager
 
 # The VersionManager needs a project dir; we resolve it lazily on first use.
 _vm: Optional[VersionManager] = None
-_vm_session_id: str = ""
 _vm_project_dir: str = ""
 
 
 def _get_vm() -> VersionManager:
-    """Lazily initialise VersionManager from the active CST project directory."""
+    """Return a VersionManager bound to the active CST project directory."""
     global _vm, _vm_project_dir
-    if _vm is not None:
-        return _vm
     # Try to get project directory from active connection
     project_dir = ""
     try:
@@ -1303,6 +1311,9 @@ def _get_vm() -> VersionManager:
         pass
     if not project_dir:
         project_dir = str(Path.cwd())
+    # 只有工程目录没变才复用缓存；切换工程后必须重建，否则日志/checkpoint 落到旧目录
+    if _vm is not None and _vm_project_dir == project_dir:
+        return _vm
     _vm_project_dir = project_dir
     _vm = VersionManager(project_dir)
     return _vm
@@ -1467,6 +1478,5 @@ def cst_recent_history(max_count: int = 10) -> Dict[str, Any]:
 if __name__ == "__main__":
     logger.info("Starting cst-sim-agent MCP Server (stdio)")
     logger.info("API 层: 官方 cst.interface (2026)")
-    tools = [t for t in dir(mcp) if not t.startswith("_")]
-    logger.info(f"Ready — {len(tools)} members registered (Python={sys.executable}, API=官方 cst.interface)")
+    logger.info(f"Ready — Python={sys.executable}, API=官方 cst.interface")
     mcp.run()

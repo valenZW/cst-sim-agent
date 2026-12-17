@@ -35,7 +35,7 @@
 
 - Python 3.10+; source and docs are UTF-8 (no BOM).
 - All `open()` calls pass an explicit `encoding="utf-8"`.
-- No new third-party runtime dependencies (the MCP server depends only on `mcp` and `pywin32`).
+- No new third-party runtime dependencies (the MCP server depends only on `mcp`, `fastmcp` and `pywin32`).
 - Comments and docs may be written in Chinese or English; keep the language consistent within a single file.
 
 ### Design constraints (read before editing)
@@ -81,7 +81,7 @@ See "Key design decisions" in `docs/architecture.md` — especially:
 
 - Python 3.10+；源码与文档统一 UTF-8（无 BOM）。
 - 所有 `open()` 显式 `encoding="utf-8"`。
-- 不引入新的第三方运行时依赖（MCP server 仅依赖 `mcp`、`pywin32`）。
+- 不引入新的第三方运行时依赖（MCP server 仅依赖 `mcp`、`fastmcp`、`pywin32`）。
 - 注释与文档中英文均可，单个文件内保持一致。
 
 ### 设计约束（改动前必读）

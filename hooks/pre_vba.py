@@ -6,10 +6,8 @@
 #   只提醒不阻断）。
 # 设计决策：从 tool_input.vba_code 里做轻量关键词嗅探，命中哪个域就提示读哪个语法库
 #   文件（精准注入），嗅探不到则提示读全库清单。
-# 重要限制：PreToolUse 官方**不支持 additionalContext 注入**，hookSpecificOutput
-#   只有 permissionDecision/reason/updatedInput，模型收不到这里的 systemMessage（仅用户可见）。
-#   因此「写 VBA 前查语法库」的 Claude 侧兜底由 post_vba（写 VBA 语境注入）承担；本 hook 的
-#   systemMessage 保留为用户的即时可见提醒（若未来需阻断可加 permissionDecision）。
+# 注入通道：hookSpecificOutput.additionalContext（注入 Claude 上下文，PreToolUse 官方支持）
+#   + systemMessage（仅用户可见）；只提醒不阻断（不返回 permissionDecision，永远 exit 0）。
 """cst-sim-agent PreToolUse hook: 写 VBA 前注入「先查语法库」铁律."""
 
 import json
@@ -72,9 +70,17 @@ def main():
                 "对应域文件（cad_import/ports/materials/mesh/solver/boundaries/monitors/postproc），"
                 "凭记忆写 CST VBA = 违规操作。Solid 操作用 `\"component:shape\"` 格式。"
             )
-        # PreToolUse 无 additionalContext 通道，systemMessage 仅供用户可见（Claude 侧由
-        # post_vba 按需注入兜底）
-        print(json.dumps({"systemMessage": msg}, ensure_ascii=False), file=sys.stdout)
+        # 双通道输出：systemMessage 仅用户可见；additionalContext 注入 Claude 上下文。
+        # hookSpecificOutput 必须含 hookEventName（缺它整个输出被验证器拒绝，
+        # hook_non_blocking_error，additionalContext 不注入）。
+        out = {
+            "systemMessage": msg,
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "additionalContext": msg,
+            },
+        }
+        print(json.dumps(out, ensure_ascii=False), file=sys.stdout)
     except Exception as exc:  # 任何异常都放行，不阻断工具
         print(json.dumps({"systemMessage": f"CST hook pre_vba 异常: {exc}"}, ensure_ascii=False),
               file=sys.stdout)

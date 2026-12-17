@@ -6,7 +6,25 @@ All notable changes to this project are documented here, following [Keep a Chang
 
 ### [Unreleased]
 
-(TBD)
+**Fixed**
+
+- **Dependencies**: added `fastmcp` to `requirements.txt` — `src/server.py` imports `FastMCP` from `fastmcp`, which the `mcp` package alone does not provide.
+- **`cst_disconnect`**: the CST Design Environment PID is now read by calling `DesignEnvironment.pid()` (it is a method in the official API); `_pid_alive` treats an inconclusive `tasklist` query as "still alive".
+- **`cst_get_messages`**: now reads the official `Project.get_messages()`; the previous call to the non-existent `Project.messages()` always returned an empty list.
+- **Hooks**: all four hook commands run via `py -3` (Windows has no guaranteed `python` on PATH); `pre_vba` and `stop_check` deliver their reminder through `hookSpecificOutput.additionalContext` (the model previously never saw `systemMessage`); `stop_check` honours `stop_hook_active` (anti-loop) and matches CST-specific markers instead of the bare word `CST`.
+- **Popup watchdog**: the window scan is scoped to the CST Design Environment process (`target_pid`); Enter is sent only after verifying the dialog owns the foreground window; `"Error"` removed from the auto-confirm keywords so error dialogs are never blindly dismissed.
+- **Checkpoint version manager**: checkpoint names are validated (filesystem + git ref), re-saving a name replaces its index entry, explicit files are staged with `git add -f --`, and each checkpoint is tagged `checkpoint/<name>`; git integration activates only when the project directory is itself a git repository (no implicit `git init`), rollback opens the snapshot without touching git HEAD, and `compare` / `diff` report errors instead of silent success; the version-manager cache now follows the current project directory.
+- **VBA string escaping**: user-supplied strings interpolated into VBA go through `_vba_str()` (double quotes doubled, CR/LF neutralised) to prevent VBA string breakout.
+- **Tool surface**: removed the placeholder `cst_get_s_parameters` tool (always returned "not implemented"); the server now exposes 52 tools, matching the docs.
+- **Startup**: a missing `cst.interface` raises an actionable `ImportError` mentioning `CST_INSTALL_DIR`; the entry-point log no longer counts `dir(mcp)` attributes.
+
+**Docs**
+
+- `SECURITY.md`: replaced the `<owner>` placeholder with the real repository owner.
+- README / README_CN: dependency list includes `fastmcp`; Python range stated as 3.10–3.13 (CST 2026 library wheels end at cp313); removed the "after publishing to GitHub" marketplace note; case digests described as structured summaries.
+- `docs/architecture.md`: updated to match the code (library-path resolution lives in `connection.py`, optional git integration, PID-scoped watchdog, VBA string escaping).
+- `docs/verification-report.md`: appended a post-release errata note.
+- Knowledge base: `vba-rules.md` (accurate statement on VBA error detection), `postproc.md` (pointer to an existing pitfalls section), `case_fingerprints.md` (fingerprint count in the header).
 
 ### [0.1.0] - 2026-08-25
 
@@ -34,7 +52,25 @@ Initial release.
 
 ### [Unreleased]
 
-（待定）
+**修复**
+
+- **依赖**：`requirements.txt` 补上 `fastmcp`——`src/server.py` 从 `fastmcp` 导入 `FastMCP`，只装 `mcp` 无法启动。
+- **`cst_disconnect`**：CST Design Environment 的 PID 改为调用 `DesignEnvironment.pid()`（官方 API 中是方法）；`_pid_alive` 在 `tasklist` 查询无结论时保守按「仍存活」处理。
+- **`cst_get_messages`**：改为读取官方 `Project.get_messages()`；此前调用的 `Project.messages()` 不存在，永远返回空列表。
+- **Hooks**：4 个 hook 命令统一用 `py -3` 启动（Windows 不保证 `python` 在 PATH）；`pre_vba` 与 `stop_check` 通过 `hookSpecificOutput.additionalContext` 注入提醒（此前模型看不到仅用户可见的 `systemMessage`）；`stop_check` 遵守 `stop_hook_active` 防死循环，并用 CST 专有标记替代裸 `CST` 匹配。
+- **弹窗 watchdog**：窗口扫描限定在 CST Design Environment 进程（`target_pid`）；发 Enter 前确认弹窗确实在前台；自动确认关键词移除 `"Error"`，错误框不再被盲按掉。
+- **checkpoint 版本管理**：校验 checkpoint 名称（文件系统 + git ref）、同名重存替换索引项、显式文件用 `git add -f --` 暂存、每个 checkpoint 打 `checkpoint/<name>` 标签；仅当工程目录本身是 git 仓库时才启用 git（不再隐式 `git init`），回滚只打开快照、不动 git HEAD，`compare` / `diff` 失败时如实报错；版本管理缓存跟随当前工程目录切换。
+- **VBA 字符串转义**：拼进 VBA 的用户字符串统一经 `_vba_str()` 处理（双引号加倍、CR/LF 替换为空格），防止 VBA 字符串逃逸。
+- **工具集**：移除占位工具 `cst_get_s_parameters`（永远返回 "not implemented"）；server 现暴露 52 个工具，与文档一致。
+- **启动**：缺少 `cst.interface` 时抛出带 `CST_INSTALL_DIR` 指引的 `ImportError`；入口日志不再用 `dir(mcp)` 数属性。
+
+**文档**
+
+- `SECURITY.md`：`<owner>` 占位符改为真实仓库属主。
+- README / README_CN：依赖清单补 `fastmcp`；Python 版本写明 3.10–3.13（CST 2026 官方库 wheel 到 cp313）；去掉「发布到 GitHub 后可用」备注；案例摘要措辞改为结构化摘要。
+- `docs/architecture.md`：与代码对齐（库路径解析归 `connection.py`、可选 git 集成、PID 限定 watchdog、VBA 字符串转义）。
+- `docs/verification-report.md`：追加发布后勘误说明。
+- 知识库：`vba-rules.md`（如实说明 VBA 错误检测边界）、`postproc.md`（BP-015 指向实际存在的避坑条目）、`case_fingerprints.md`（头部指纹计数）。
 
 ### [0.1.0] - 2026-08-25
 

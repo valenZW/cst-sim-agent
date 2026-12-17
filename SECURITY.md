@@ -4,7 +4,7 @@
 
 ### Supported versions
 
-The latest released version of cst-sim-agent (see [Releases](https://github.com/<owner>/cst-sim-agent/releases)).
+The latest released version of cst-sim-agent (see [Releases](https://github.com/valenZW/cst-sim-agent/releases)).
 
 ### Reporting a vulnerability
 
@@ -28,7 +28,7 @@ The plugin connects to and automates a **local** CST instance via COM; use it on
 
 ### 支持范围
 
-当前支持 cst-sim-agent 的最新发布版本（见 [Releases](https://github.com/<owner>/cst-sim-agent/releases)）。
+当前支持 cst-sim-agent 的最新发布版本（见 [Releases](https://github.com/valenZW/cst-sim-agent/releases)）。
 
 ### 报告漏洞
 

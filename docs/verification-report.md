@@ -119,6 +119,15 @@ A single-line compound VBA statement given in the task (``Dim s As String : s = 
 
 > Plugin defects found and fixed during the blind test entered the repository history with the fix commits; the detailed test process and protocol are internal development records and are not shipped with the package.
 
+**Post-release errata (added after publication; not part of the original acceptance)**
+
+A follow-up review of the published package found the following inaccuracies in the report above and in the release itself. The fixes are listed in CHANGELOG under `[Unreleased]`.
+
+1. **"Zero red items" (§2 D) was overstated**: a few internal-process traces remained in the release (e.g. a "P0 FIX" comment and a pointer to an internal best-practice ID). They have been removed or rewritten. The substance of the residue review (no private local paths, no real author identity, no private project data) still holds.
+2. **The note in §5 ("fixes entered the repository history with fix commits") is not supported by the published repository**: `v0.1.0` is a single squashed tree; the per-fix commit history is not part of it.
+3. **`cst_get_messages` was effectively non-functional in v0.1.0**: it called a non-existent `Project.messages()` and always returned an empty list, so the "no errors" row in table B did not mean the CST message window could actually be read. It now reads the official `Project.get_messages()`.
+4. **Other gaps not exercised by this acceptance**: `requirements.txt` was missing `fastmcp` (the server could not start from a clean install); `DesignEnvironment.pid` is a method and was being read as an attribute; the hooks were launched via `python` (not guaranteed on Windows PATH) and only emitted user-visible `systemMessage`, so their reminders never reached the model's context (now injected via `additionalContext`). All fixed.
+
 ---
 
 ## 中文版
@@ -230,3 +239,12 @@ A single-line compound VBA statement given in the task (``Dim s As String : s = 
 - 插件具备「**clone 即装即用**」能力，可在真实 CST 环境从零完成建模 → 仿真 → 读结果全流程。
 
 > 盲测中发现并修复的插件缺陷已随修复提交进入仓库历史；具体测试过程与协议属开发内部记录，不随包发布。
+
+**发布后勘误（发布后追加，不属于原验收结论）**
+
+对已发布包的后续复查发现上述报告及发布内容存在以下不准确之处，修复见 CHANGELOG 的 `[Unreleased]`。
+
+1. **「零红项」（§二 D）言过其实**：发布版仍残留少量内部过程痕迹（如 "P0 FIX" 注释、指向内部最佳实践编号的引用），已移除或改写。残留审查的实质结论（无本机私有路径、无作者真实身份、无私有工程数据）仍然成立。
+2. **§五「已随修复提交进入仓库历史」与已发布仓库不符**：`v0.1.0` 是单一压缩后的快照，不包含逐次修复的提交历史。
+3. **`cst_get_messages` 在 v0.1.0 实际不可用**：它调用了不存在的 `Project.messages()`，永远返回空列表；表中「不报错」并不代表能读到 CST 消息窗口。现已改为读取官方 `Project.get_messages()`。
+4. **原验收未覆盖的其他缺口**：`requirements.txt` 漏了 `fastmcp`（干净环境装完无法启动）；`DesignEnvironment.pid` 是方法却按属性读取；hooks 用 `python` 启动（Windows PATH 不保证有）且只输出仅用户可见的 `systemMessage`，提醒从未进入模型上下文（现通过 `additionalContext` 注入）。均已修复。

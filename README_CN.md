@@ -37,8 +37,8 @@ cst-sim-agent 用三层设计解决：**MCP 工具集**让自然语言驱动建�
 
 - **Windows**（CST 的 COM 接口在 Windows 上）
 - **CST Studio Suite 2024/2025/2026**（建议 2026；旧版本应可用但未逐版验证）
-- **Python 3.10+**（含 Windows `py` launcher——Python 官方安装默认带；MCP server 用 `py -3` 启动，不依赖 `python` 在 PATH）
-- Python 依赖：`pip install -r requirements.txt`（`mcp`、`pywin32`）
+- **Python 3.10–3.13**（CST 2026 官方 Python 库最高提供到 cp313；含 Windows `py` launcher——Python 官方安装默认带；MCP server 用 `py -3` 启动，不依赖 `python` 在 PATH）
+- Python 依赖：`pip install -r requirements.txt`（`mcp`、`fastmcp`、`pywin32`）
 
 CST 官方 Python 库路径解析（`src/controller.py`、`src/connection.py`）：
 1. 优先读环境变量 **`CST_INSTALL_DIR`**（指向 CST 安装根目录，如 `C:\Program Files\CST Studio Suite 2026`）
@@ -49,7 +49,7 @@ CST 官方 Python 库路径解析（`src/controller.py`、`src/connection.py`）
 ## 安装
 
 ```bash
-# 方式一：从 GitHub marketplace 安装（发布到 GitHub 后可用）
+# 方式一：从 GitHub marketplace 安装
 claude plugin marketplace add https://github.com/valenZW/cst-sim-agent
 claude plugin install cst-sim-agent@cst-sim-agent
 
@@ -94,7 +94,7 @@ claude plugin install cst-sim-agent@cst-sim-agent
 - `case-study-flow.md` — 官方案例深度学习流程
 - `common-pitfalls.md` — 通用避坑清单（端口/网格/求解器/API 陷阱）
 - `best-practices-template.md` — 空白增量经验模板（供你 DIY 追加）
-- `knowledge/` — VBA 语法库（8 域）、158 官方案例索引、35 例深度分析、经验手册
+- `knowledge/` — VBA 语法库（8 域）、158 官方案例索引、35 例结构化案例摘要、经验手册
 
 ## 目录结构
 

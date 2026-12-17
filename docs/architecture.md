@@ -30,11 +30,11 @@ Official cst.interface (2026 Python lib) → CST COM → CST Studio Suite
 | Module | Responsibility |
 |--------|----------------|
 | `server.py` | MCP entry. `FastMCP("cst-sim-agent")` + module-level singleton `ctl`; 52 `@mcp.tool` functions are all thin wrappers over the controller; static interception before `cst_execute_vba` (see decision 4); stdio transport (stdout = JSON-RPC, logs = stderr). |
-| `controller.py` | Facade. Aggregates one `CSTConnection`, exposes connect / disconnect / open / save / execute_vba / solver / parameter / geometry-material query / SBR / parameter sweep; resolves the official library path at module top (`CST_INSTALL_DIR` first + auto-detect common install locations). |
-| `connection.py` | Lifecycle. Connect (`connect_to_any_or_new`, reuse first), open/close projects (reuse the existing DE by default), disconnect (project triage → close DE → poll to verify process exit, **check only, never kill**); 8-project-type whitelist. |
-| `version_manager.py` | Three-layer versioning: operation log (JSONL) → named snapshots (checkpoints/index.json) → git automation. The user never touches git. |
-| `popup_watchdog.py` | Popup watchdog. `run_with_popup_watchdog(fn)`: a daemon thread runs `fn`, the main loop enumerates global windows, and auto-sends Enter (="click OK") when a title matches a keyword. |
-| `popup_utils.py` | Popup detect/dismiss. ctypes + user32 enumerates CST child windows and reads titles/bodies; `dismiss_popup` clicks the default button + WM_CLOSE. Includes the Modeler-title guard (a 3D view is not a popup; dismiss is refused). |
+| `controller.py` | Facade. Aggregates one `CSTConnection`, exposes connect / disconnect / open / save / execute_vba / solver / parameter / geometry-material query / SBR / parameter sweep. |
+| `connection.py` | Lifecycle. Resolves the official library path before importing `cst.interface` (`CST_INSTALL_DIR` first + auto-detect common install locations) and raises an actionable `ImportError` when the library is missing. Connect (`connect_to_any_or_new`, reuse first), open/close projects (reuse the existing DE by default), disconnect (project triage → close DE → poll to verify process exit, **check only, never kill**); 8-project-type whitelist. |
+| `version_manager.py` | Three-layer versioning: operation log (JSONL) → named snapshots (`checkpoints/index.json`) → optional git integration. Git activates only when the project directory itself is a git repository (no implicit `git init`): each checkpoint is committed and tagged `checkpoint/<name>`; rollback opens the snapshot and never touches git HEAD. |
+| `popup_watchdog.py` | Popup watchdog. `run_with_popup_watchdog(fn, target_pid=...)`: a daemon thread runs `fn`, the main loop enumerates top-level windows **of the target CST process**, and auto-sends Enter (="click OK") when a title matches a keyword. `_send_enter` verifies `GetForegroundWindow() == hwnd` before sending keys; default keywords exclude "Error" (error dialogs carry the only diagnostic info). |
+| `popup_utils.py` | Popup detect/dismiss. ctypes + user32 enumerates CST child windows and reads titles/bodies; `dismiss_popup` clicks the first `Button` child via BM_CLICK, then falls back to SetForegroundWindow + Enter for self-drawn (Qt) dialogs — it never sends WM_CLOSE. Includes the Modeler-title guard (a 3D view is not a popup; dismiss is refused). |
 | `dezip.py` | Parser for CST's `.cst` DE-ZIP container (non-standard ZIP signature); reads internal project-file content. |
 
 Hooks and the skill are parallel constraint mechanisms (see decision 7 and the extension points).
@@ -47,8 +47,8 @@ Using `cst_execute_vba(...)` (the most typical fallback channel):
 ① server.py receives the MCP call
 ② _vba_static_check(): statically intercepts operations that have dedicated tools (SaveAs/Close/parameter-type etc.); on a hit, returns an error without touching CST
 ③ ctl.execute_vba(): validates connection + gets model3d
-④ run_with_popup_watchdog(model.add_to_history("vba bridge", code))
-     — add_to_history writes history (replayable), not a direct macro-engine call; popups during execution are auto-Entered by the watchdog
+④ run_with_popup_watchdog(model.add_to_history("vba bridge", code), target_pid=<CST DE pid>)
+     — add_to_history writes history (replayable), not a direct macro-engine call; popups during execution are auto-Entered by the watchdog (windows of the CST process only, foreground verified before sending keys)
 ⑤ result returns layer by layer: {"success", "message"} → MCP → Claude
 ```
 
@@ -84,7 +84,7 @@ Geometry/solver tools take the same chain; only the thin `server.py` wrapper cha
 
 1. Add `@mcp.tool def cst_xxx(...) -> Dict[str, Any]` in `server.py` (thin wrapper);
 2. Put business logic in `controller.py` (keep the tool layer thin);
-3. If it writes VBA, inline the VBA block in the controller and check whether it should enter `_VBA_STATIC_BLOCK` or the `post_mutate.py` whitelist;
+3. If it writes VBA, inline the VBA block, wrap every user-supplied string interpolated into a VBA string literal with `_vba_str()`, and check whether it should enter `_VBA_STATIC_BLOCK` or the `post_mutate.py` whitelist;
 4. If it's a critical operation (mutates model/project), confirm it hits the save whitelist in `post_mutate.py`.
 
 **Add a new hook constraint**: declare the event + matcher in `hooks/hooks.json`, put the script in `hooks/` (wrapper format: read stdin JSON → output `{"systemMessage": ..., "hookSpecificOutput": {...}}` → `exit 0`; remind only, never block).
@@ -109,7 +109,7 @@ CST Studio Suite (separate process, connected via COM)
 
 #### 6.1 Structured knowledge base (near-term, low cost)
 
-- **Now**: the knowledge base is free-form markdown (8-domain syntax library, 158-example index, 35 deep dives, experience list); the agent relies on a directory index + its own judgment to decide what to read.
+- **Now**: the knowledge base is free-form markdown (8-domain syntax library, 158-example index, 35 structured case summaries, experience list); the agent relies on a directory index + its own judgment to decide what to read.
 - **Trigger**: experience entries grow until "the index itself doesn't fit in context" (hundreds of entries), or the same entry needs to distinguish applicable CST versions.
 - **Action**: add frontmatter metadata to every knowledge entry (domain / scenario / applicable CST version / keywords) and maintain a structured index (JSON); `pre_vba` / lookup flows can filter precisely by metadata.
 - **Why before RAG**: zero infrastructure, explainable, no recall or hallucination risk; this step is the natural prelude to 6.2.
@@ -181,11 +181,11 @@ src/connection.py    —— CSTConnection（最底层通道）：CST 进程与�
 | 模块 | 职责 |
 |------|------|
 | `server.py` | MCP 入口。`FastMCP("cst-sim-agent")` + 全局单例 `ctl`；52 个 `@mcp.tool` 全是对 controller 的薄封装；`cst_execute_vba` 前做静态拦截（见决策 4）；stdio 传输（stdout 走 JSON-RPC，日志走 stderr） |
-| `controller.py` | 门面层。聚合一个 `CSTConnection`，暴露 connect / disconnect / open / save / execute_vba / 求解器 / 参数 / 几何材料查询 / SBR / 参数扫描等统一方法；模块顶部解析官方库路径（`CST_INSTALL_DIR` 优先 + 自动探测常见安装位置） |
-| `connection.py` | 生命周期层。连接（`connect_to_any_or_new` 复用优先）、打开/关闭工程（默认复用已有 DE）、断开（工程分流处置 → 关 DE → 轮询验证进程退出，**只查不杀**）；8 种工程类型白名单 |
-| `version_manager.py` | 版本管理三层：操作日志（JSONL）→ 命名快照（checkpoints/index.json）→ git 自动化。用户不碰 git |
-| `popup_watchdog.py` | 弹窗看门狗。`run_with_popup_watchdog(fn)`：daemon 线程跑 fn，主循环枚举全局窗口，标题命中关键词自动发 Enter（= 点确认按钮） |
-| `popup_utils.py` | 弹窗检测/关闭。ctypes + user32 枚举 CST 子窗口读标题/正文；`dismiss_popup` 点默认按钮 + WM_CLOSE。含 Modeler 标题防御（3D 视图非弹窗，拒绝 dismiss） |
+| `controller.py` | 门面层。聚合一个 `CSTConnection`，暴露 connect / disconnect / open / save / execute_vba / 求解器 / 参数 / 几何材料查询 / SBR / 参数扫描等统一方法 |
+| `connection.py` | 生命周期层。在 `import cst.interface` 之前解析官方库路径（`CST_INSTALL_DIR` 优先 + 自动探测常见安装位置），库缺失时抛出带指引的 `ImportError`。连接（`connect_to_any_or_new` 复用优先）、打开/关闭工程（默认复用已有 DE）、断开（工程分流处置 → 关 DE → 轮询验证进程退出，**只查不杀**）；8 种工程类型白名单 |
+| `version_manager.py` | 版本管理三层：操作日志（JSONL）→ 命名快照（checkpoints/index.json）→ 可选 git 集成。仅当工程目录本身是 git 仓库时才启用 git（不隐式 `git init`）：每个 checkpoint 提交并打 `checkpoint/<name>` 标签；回滚只打开快照，不动 git HEAD |
+| `popup_watchdog.py` | 弹窗看门狗。`run_with_popup_watchdog(fn, target_pid=...)`：daemon 线程跑 fn，主循环只枚举**目标 CST 进程**的顶层窗口，标题命中关键词自动发 Enter（= 点确认按钮）。`_send_enter` 发键前校验 `GetForegroundWindow() == hwnd`；默认关键词不含 "Error"（错误框承载唯一诊断信息） |
+| `popup_utils.py` | 弹窗检测/关闭。ctypes + user32 枚举 CST 子窗口读标题/正文；`dismiss_popup` 先用 BM_CLICK 点第一个 `Button` 子控件，自绘（Qt）弹窗回退到 SetForegroundWindow + Enter，从不发 WM_CLOSE。含 Modeler 标题防御（3D 视图非弹窗，拒绝 dismiss） |
 | `dezip.py` | `.cst` DE-ZIP 容器解析器（非标准 ZIP 签名），读取工程文件内部内容 |
 
 hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
@@ -198,8 +198,8 @@ hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
 ① server.py 收到 MCP 调用
 ② _vba_static_check()：静态拦截命中专用工具的操作（SaveAs/Close/参数类等），命中即返回错误，不碰 CST
 ③ ctl.execute_vba()：校验连接 + 取 model3d
-④ run_with_popup_watchdog(model.add_to_history("vba bridge", code))
-     —— add_to_history 是写历史（可回放），非直调宏引擎；执行期间弹窗由 watchdog 自动 Enter
+④ run_with_popup_watchdog(model.add_to_history("vba bridge", code), target_pid=<CST DE pid>)
+     —— add_to_history 是写历史（可回放），非直调宏引擎；执行期间弹窗由 watchdog 自动 Enter（只处理 CST 进程的窗口，发键前校验前台）
 ⑤ 结果逐层返回：{"success", "message"} → MCP → Claude
 ```
 
@@ -235,7 +235,7 @@ hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
 
 1. 在 `server.py` 加 `@mcp.tool def cst_xxx(...) -> Dict[str, Any]`（薄封装）；
 2. 业务逻辑放 `controller.py`（保持工具层薄）；
-3. 若涉及写 VBA，vba 块在 controller 内联，并检查是否应进 `_VBA_STATIC_BLOCK` 或 `post_mutate.py` 白名单；
+3. 若涉及写 VBA，vba 块内联，拼进 VBA 字符串字面量的用户输入一律经 `_vba_str()` 转义，并检查是否应进 `_VBA_STATIC_BLOCK` 或 `post_mutate.py` 白名单；
 4. 若属关键操作（会改动模型/工程），确认命中 `post_mutate.py` 的保存白名单。
 
 **加一个新 hook 约束**：在 `hooks/hooks.json` 声明事件 + matcher，脚本放 `hooks/`（wrapper 格式：读 stdin JSON → 输出 `{"systemMessage": ..., "hookSpecificOutput": {...}}` → `exit 0`，只提醒不阻断）。
@@ -260,7 +260,7 @@ CST Studio Suite（独立进程，通过 COM 连接）
 
 #### 6.1 知识库结构化（近期、低成本）
 
-- **现状**：知识库为自由 markdown（8 域语法库、158 案例索引、35 深潜、经验清单），agent 靠目录索引 + 自身判断决定读什么。
+- **现状**：知识库为自由 markdown（8 域语法库、158 案例索引、35 例结构化案例摘要、经验清单），agent 靠目录索引 + 自身判断决定读什么。
 - **触发场景**：经验条目增长到「索引本身读不完」（数百条量级），或跨多版本 CST 后同一条目需要区分适用版本。
 - **演进动作**：为每条知识加 frontmatter 元数据（域 / 场景 / 适用 CST 版本 / 关键词），并维护结构化索引（JSON）。`pre_vba` / 查库流程可按元数据精确过滤。
 - **为什么先于 RAG**：零基础设施、可解释、无召回与幻觉风险；这一步是 6.2 的自然前奏。

@@ -57,5 +57,5 @@
   sys.path.insert(0, r"<CST_INSTALL_DIR>\AMD64\python_cst_libraries")
   from cst import interface  # 官方接口
   ```
-- **运行时依赖**：`mcp`（MCP 框架）、`pywin32`（Windows COM）。
+- **运行时依赖**：`mcp` + `fastmcp`（MCP 框架）、`pywin32`（Windows COM）。
 - **插件内工具**：`src/dezip.py` 为 DE-ZIP 解析库（CST 工程文件容器解压），随插件分发。

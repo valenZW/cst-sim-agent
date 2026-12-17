@@ -59,7 +59,15 @@ for _p in CST_PYTHON_PATHS:
 # ---------------------------------------------------------------------------
 # 2. Official CST Python API (cst.interface)
 # ---------------------------------------------------------------------------
-import cst.interface  # noqa: E402  (2026 官方库路径已在上方 sys.path 注入)
+try:
+    import cst.interface  # noqa: E402  (2026 官方库路径已在上方 sys.path 注入)
+except ImportError as exc:
+    raise ImportError(
+        "无法导入 CST 官方 Python 库 cst.interface。请确认已安装 CST Studio Suite "
+        "2024/2025/2026，或设置环境变量 CST_INSTALL_DIR 指向 CST 安装根目录"
+        r"（如 C:\Program Files\CST Studio Suite 2026）。"
+        f"原始错误: {exc}"
+    ) from exc
 
 logger = logging.getLogger(__name__)
 
@@ -68,14 +76,18 @@ def _pid_alive(pid: int) -> bool:
     """Check whether a Windows process PID is still alive (read-only).
 
     用于 disconnect 关闭 DE 后验证进程是否真退。
-    只查不杀——禁止 taskkill 连坐（见文件头  约定）。
+    只查不杀——禁止 taskkill 连坐（见文件头约定）。
     """
     try:
         import subprocess
         out = subprocess.run(
             ["tasklist", "/FI", f"PID eq {pid}"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, errors="replace", timeout=10,
         )
+        # 查询本身出错（非零退出/有 stderr）时无法判断，保守按「仍存活」处理，
+        # 避免把 tasklist 的失败误报成「进程已退出」。
+        if out.returncode != 0 or (out.stderr or "").strip():
+            return True
         return (str(pid) in out.stdout) and ("No tasks" not in out.stdout)
     except Exception:
         return True  # 查询失败时保守认为进程仍存活
@@ -148,7 +160,7 @@ class CSTConnection:
             self.design_env = cst.interface.DesignEnvironment.connect_to_any_or_new()
             logger.info("Connected to CST Design Environment")
 
-            # --- P0 FIX: suppress all modal message boxes ---
+            # --- suppress all modal message boxes via quiet mode ---
             try:
                 self.design_env.set_quiet_mode(True)
                 logger.info("Quiet mode enabled — modal dialogs suppressed")
@@ -370,7 +382,8 @@ class CSTConnection:
         try:
             if self.design_env:
                 try:
-                    de_pid = self.design_env.pid
+                    # 官方 cst.interface.DesignEnvironment.pid 是方法（需调用）
+                    de_pid = self.design_env.pid()
                 except Exception:
                     de_pid = None
                 self.design_env.close()

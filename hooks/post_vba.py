@@ -2,9 +2,8 @@
 # 【文件思路】cst-sim-agent 约束机制化 hook
 # 定位：PostToolUse hook —— 每次 cst_execute_vba 执行完毕后触发，注入两条铁律：
 #   ①「VBA 后必查消息窗口 + 状态」（SKILL.md 四条记录铁律之一）。
-#   ②「下次写 VBA 前查语法库」——实现「仅调用 cst_* 工具才注入」的按需语义
-#   （pre_vba 是 PreToolUse，Claude 收不到提醒，故写前提醒由本 hook 在写 VBA
-#   的语境注入，虽为「事后+为下次」，但完全按需）。
+#   ②「下次写 VBA 前查语法库」——写前提醒主通道是 pre_vba（PreToolUse，已走
+#   additionalContext），本 hook 在执行后的语境里再强化一次。
 # 设计决策：只提醒不阻断（exit 0）；不自动代查（保持 hook 职责单一）。
 """cst-sim-agent PostToolUse hook (cst_execute_vba 后): 注入「必查消息窗口」铁律."""
 

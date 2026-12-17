@@ -2,7 +2,7 @@
 
 > 源文档: `special_vbapostproc/`（FarfieldCalculator、FarfieldPlot）
 > 已验证可用（FDFD 平板 RCS 对照验证）
-> 经验教训见 best_practices BP-015
+> 经验教训见 `../../common-pitfalls.md` §H1「FDFD 全波方向性 RCS 提取（FarfieldCalculator）」（BP-015）
 
 ---
 

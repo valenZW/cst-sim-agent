@@ -16,7 +16,8 @@ request dismissal after reviewing the popup content.
   而 `cst_get_messages` 只能读消息窗口、读不到弹窗。本模块用 Windows API
   （ctypes + user32.dll，零外部依赖）直接枚举 CST 窗口句柄。
 - 能力：detect_popups() 枚举「CST 主窗口的子窗口」，识别对话框类并读取标题/正文；
-  dismiss_popup(hwnd) 点击默认按钮 + WM_CLOSE 关闭指定弹窗。
+  dismiss_popup(hwnd) 先用 BM_CLICK 点默认按钮，自绘（Qt）弹窗回退到
+  SetForegroundWindow + Enter 发送；从不发 WM_CLOSE（= 取消，对确认框是错的）。
 - ⚠️ 已知缺陷：窗口类过滤只覆盖 MFC 类（#32770 / Afx: / CST），
   漏检 Qt 窗口类（Qt683QWindow）；且 Qt 弹窗无法通过任何 Win32 API 程序化关闭
   （WM_CLOSE / BM_CLICK / keybd_event / Alt+F4 全部无效）。Qt 6 自绘控件不可被

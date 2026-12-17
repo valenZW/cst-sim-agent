@@ -6,7 +6,9 @@ Version Manager for CST simulation projects.
 Three-layer architecture:
   1. Operation log  — JSONL recording of key tool calls (invoked explicitly per tool, not a global hook)
   2. Checkpoints    — named .cst snapshots without results (< 1 MB)
-  3. Git automation — commit, branch, checkout, log — user never touches git
+  3. Git integration (optional) — only when the project directory itself is a git
+     repository: each checkpoint is committed and tagged `checkpoint/<name>`;
+     no `git init` is ever run implicitly, and rollback never touches git HEAD.
 
 Usage (standalone):
     from src.version_manager import VersionManager
@@ -16,12 +18,51 @@ Usage (standalone):
 """
 
 import json
-import os
+import re
+import shutil
 import subprocess
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+
+# ---------------------------------------------------------------------------
+# 0. Naming helpers
+# ---------------------------------------------------------------------------
+
+_INVALID_NAME_CHARS = frozenset('/\\:*?"<>|')
+_REF_BAD_RE = re.compile(r"[\s~^:?*\[\\@\x00-\x1f\x7f]+")
+
+
+def _validate_checkpoint_name(name: str) -> Optional[str]:
+    """Return an error message if name is unusable as a checkpoint name / file stem."""
+    if not isinstance(name, str) or not name.strip():
+        return "checkpoint name must be a non-empty string"
+    if name != name.strip() or name in (".", ".."):
+        return f"invalid checkpoint name: {name!r}"
+    bad = sorted(set(name) & _INVALID_NAME_CHARS)
+    if bad:
+        return f"checkpoint name contains illegal characters {bad}: {name!r}"
+    if any(ord(c) < 32 for c in name):
+        return f"checkpoint name contains control characters: {name!r}"
+    if name.endswith("."):
+        return f"checkpoint name must not end with '.': {name!r}"
+    return None
+
+
+def _ref_slug(name: str) -> str:
+    """Map a checkpoint name to a git-ref-safe path component (non-ASCII kept)."""
+    slug = _REF_BAD_RE.sub("-", name).strip("-./")
+    while ".." in slug:
+        slug = slug.replace("..", ".")
+    if slug.endswith(".lock"):
+        slug = slug[:-5].rstrip("-./")
+    return slug or "checkpoint"
+
+
+def _tag_name(name: str) -> str:
+    """Git tag used for a checkpoint, e.g. checkpoint/<name>."""
+    return f"checkpoint/{_ref_slug(name)}"
 
 
 # ---------------------------------------------------------------------------
@@ -142,18 +183,24 @@ class CheckpointManager:
 
         Copies the cst file (ideally without results, < 1 MB) into
         checkpoints/<name>.cst and records metadata in index.json.
+        Re-saving an existing name replaces its index entry instead of
+        appending a duplicate.
         """
+        bad = _validate_checkpoint_name(name)
+        if bad:
+            return {"success": False, "error": bad}
+        cst_src = Path(cst_file_path)
+        if not cst_src.is_file():
+            return {"success": False, "error": f".cst file not found: {cst_file_path}"}
+
         self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
         dst = self.checkpoint_dir / f"{name}.cst"
 
-        # Copy the project file
-        import shutil
         try:
-            shutil.copy2(cst_file_path, str(dst))
+            shutil.copy2(str(cst_src), str(dst))
         except Exception as exc:
             return {"success": False, "error": f"Failed to copy .cst: {exc}"}
 
-        # Build index entry
         entry = {
             "name": name,
             "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -162,7 +209,7 @@ class CheckpointManager:
             "metrics": metrics or {},
         }
 
-        entries = self._read_index()
+        entries = [e for e in self._read_index() if e.get("name") != name]
         entries.append(entry)
         self._write_index(entries)
 
@@ -183,7 +230,12 @@ class CheckpointManager:
 # ---------------------------------------------------------------------------
 
 class GitManager:
-    """Thin wrapper around git — all operations automated, user never touches git."""
+    """Thin wrapper around git.
+
+    Never runs `git init` and never treats an enclosing repository as the
+    project's repo: git features are enabled only when the project directory
+    itself is a repository root (a `.git` entry lives there).
+    """
 
     def __init__(self, project_dir: str):
         self.project_dir = Path(project_dir)
@@ -201,27 +253,24 @@ class GitManager:
                 self._available = False
         return self._available
 
+    def is_repo(self) -> bool:
+        """True only when project_dir itself is a git repository root.
+
+        Deliberately does not walk up parent directories: committing into an
+        enclosing repository (e.g. a user's monorepo) would be a surprise.
+        """
+        return (self.project_dir / ".git").exists()
+
     def _run(self, *args: str, timeout: int = 15) -> subprocess.CompletedProcess:
         return subprocess.run(
             ["git"] + list(args),
             cwd=str(self.project_dir),
             capture_output=True,
             text=True,
-            encoding="utf-8",   # git 输出（含中文 commit message）显式 UTF-8 解码，决策 9
+            encoding="utf-8",   # git 输出（含中文 commit message）显式 UTF-8 解码
             errors="replace",   # 解码失败不崩，替换为占位符
             timeout=timeout,
         )
-
-    # -- init ---------------------------------------------------------------
-
-    def init(self) -> Dict[str, Any]:
-        """Initialise a git repository in project_dir."""
-        if not self.is_available():
-            return {"success": False, "error": "git not available"}
-        if (self.project_dir / ".git").exists():
-            return {"success": True, "message": "already a git repo"}
-        r = self._run("init")
-        return {"success": r.returncode == 0, "message": r.stdout.strip()}
 
     # -- commit -------------------------------------------------------------
 
@@ -231,7 +280,11 @@ class GitManager:
             return {"success": False, "error": "git not available"}
         # stage
         if files:
-            self._run("add", *files)
+            # -f：checkpoint 快照是 .cst 二进制，用户仓库的 .gitignore 常忽略 *.cst，
+            # 显式指定文件时强制加入；-- 防止文件名被当作选项。
+            r = self._run("add", "-f", "--", *files)
+            if r.returncode != 0:
+                return {"success": False, "error": (r.stderr or r.stdout).strip() or "git add failed"}
         else:
             self._run("add", "-A")
         # commit
@@ -239,29 +292,27 @@ class GitManager:
         if r.returncode == 0:
             sha = self._run("rev-parse", "HEAD").stdout.strip()[:8]
             return {"success": True, "sha": sha, "message": message}
-        return {"success": False, "error": r.stderr.strip()}
+        return {"success": False, "error": (r.stderr or r.stdout).strip() or "git commit failed"}
 
-    # -- branch -------------------------------------------------------------
+    # -- tag ----------------------------------------------------------------
 
-    def branch(self, name: str) -> Dict[str, Any]:
+    def tag(self, name: str, force: bool = True) -> Dict[str, Any]:
+        """Create a tag at HEAD (force=True moves an existing tag)."""
         if not self.is_available():
             return {"success": False, "error": "git not available"}
-        r = self._run("branch", name)
-        return {"success": r.returncode == 0, "branch": name}
+        args = ["tag"] + (["-f"] if force else []) + [name]
+        r = self._run(*args)
+        if r.returncode == 0:
+            return {"success": True, "tag": name}
+        return {"success": False, "tag": name, "error": r.stderr.strip() or "git tag failed"}
 
-    def checkout(self, ref: str) -> Dict[str, Any]:
-        if not self.is_available():
-            return {"success": False, "error": "git not available"}
-        r = self._run("checkout", ref)
-        return {"success": r.returncode == 0, "ref": ref}
+    # -- log ----------------------------------------------------------------
 
     def current_branch(self) -> str:
         if not self.is_available():
             return "unknown"
         r = self._run("branch", "--show-current")
         return r.stdout.strip()
-
-    # -- log ----------------------------------------------------------------
 
     def log(self, max_count: int = 20) -> List[Dict[str, str]]:
         """Return git log as structured list."""
@@ -294,6 +345,8 @@ class GitManager:
         if not self.is_available():
             return {"success": False, "error": "git not available"}
         r = self._run("diff", ref_a, ref_b, "--", "operation_log.jsonl")
+        if r.returncode != 0:
+            return {"success": False, "error": r.stderr.strip() or "git diff failed"}
         return {"success": True, "diff": r.stdout[:3000], "lines": len(r.stdout.split("\n"))}
 
 
@@ -311,7 +364,7 @@ def generate_version_tree(
     Returns a multi-line string suitable for display in a chat.
     """
     if not checkpoints:
-        return "(no checkpoints yet — say '存档' to create one)"
+        return "(no checkpoints yet — use cst_save_checkpoint to create one)"
 
     lines = []
     # Header
@@ -319,8 +372,6 @@ def generate_version_tree(
     lines.append("  Version tree")
     lines.append("  " + "-" * 50)
 
-    # Build branch structure from git refs
-    # For now, linear representation with branches as annotations
     for i, cp in enumerate(checkpoints):
         is_last = (i == len(checkpoints) - 1)
         connector = "  └──" if is_last else "  ├──"
@@ -348,11 +399,7 @@ def generate_version_tree(
         lines.append("")
         lines.append(f"  Branch: {current_branch}")
 
-    # Best marker
     lines.append("")
-    lines.append("  * = current   (star) = best so far")
-    lines.append("")
-
     return "\n".join(lines)
 
 
@@ -361,7 +408,7 @@ def generate_version_tree(
 # ---------------------------------------------------------------------------
 
 class VersionManager:
-    """Single entry point — orchestrates log + checkpoints + git."""
+    """Single entry point — orchestrates log + checkpoints + optional git."""
 
     def __init__(self, project_dir: str):
         self.project_dir = project_dir
@@ -369,14 +416,9 @@ class VersionManager:
         self.checkpoints = CheckpointManager(project_dir)
         self.git = GitManager(project_dir)
 
-        # Auto-init git on first use
-        self._git_inited = False
-
-    def _ensure_git(self):
-        if self._git_inited or not self.git.is_available():
-            return
-        self.git.init()
-        self._git_inited = True
+    def _git_enabled(self) -> bool:
+        """Git layer is active only when git exists and project_dir is itself a repo."""
+        return self.git.is_available() and self.git.is_repo()
 
     # -- record op ----------------------------------------------------------
 
@@ -389,18 +431,26 @@ class VersionManager:
     def save_checkpoint(self, name: str, description: str,
                         cst_file_path: str,
                         metrics: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Save a checkpoint and create a git commit + tag."""
+        """Save a checkpoint; if project_dir is a git repo, commit it and tag
+        `checkpoint/<name>`."""
         result = self.checkpoints.save(name, description, cst_file_path, metrics)
         if not result["success"]:
             return result
 
-        # Git: commit + tag
-        self._ensure_git()
-        if self.git.is_available():
-            self.git.commit(
-                f"checkpoint: {name} — {description}",
-                files=["checkpoints/index.json", str(self.checkpoints.checkpoint_dir / f"{name}.cst"), "operation_log.jsonl"],
-            )
+        if not self._git_enabled():
+            result["git"] = {"skipped": "project dir is not a git repository"}
+            return result
+
+        rel_cst = f"checkpoints/{name}.cst"
+        files = [
+            f for f in ("checkpoints/index.json", rel_cst, "operation_log.jsonl")
+            if (self.git.project_dir / f).exists()
+        ]
+        commit = self.git.commit(f"checkpoint: {name} — {description}", files=files)
+        git_info: Dict[str, Any] = {"commit": commit}
+        if commit.get("success"):
+            git_info["tag"] = self.git.tag(_tag_name(name))
+        result["git"] = git_info
         return result
 
     def list_checkpoints(self) -> List[Dict[str, Any]]:
@@ -409,30 +459,30 @@ class VersionManager:
     def rollback(self, name: str) -> Dict[str, Any]:
         """Return to a named checkpoint.
 
-        Returns the .cst file path that should be opened.
+        Does not touch git HEAD (checking out a tag would detach HEAD);
+        returns the .cst snapshot path that the caller opens in CST.
         """
         cp = self.checkpoints.find(name)
         if not cp:
             return {"success": False, "error": f"Checkpoint '{name}' not found"}
 
-        # Git checkout if available
-        self._ensure_git()
-        if self.git.is_available():
-            self.git.checkout(f"checkpoint/{name}")
+        cst_file = cp.get("file")
+        if not cst_file or not Path(cst_file).is_file():
+            return {"success": False, "error": f"Checkpoint '{name}' snapshot file missing: {cst_file}"}
 
         return {
             "success": True,
             "checkpoint": cp,
-            "cst_file": cp.get("file"),
-            "message": f"Rolled back to '{name}' — open {cp.get('file')}",
+            "cst_file": cst_file,
+            "message": f"Rolled back to '{name}' — open {cst_file}",
         }
 
     # -- version tree -------------------------------------------------------
 
     def version_tree(self) -> str:
         cps = self.checkpoints.list_all()
-        glog = self.git.log(20) if self.git.is_available() else []
-        branch = self.git.current_branch() if self.git.is_available() else "main"
+        glog = self.git.log(20) if self._git_enabled() else []
+        branch = self.git.current_branch() if self._git_enabled() else "main"
         return generate_version_tree(cps, glog, branch)
 
     # -- diff ---------------------------------------------------------------
@@ -441,11 +491,14 @@ class VersionManager:
         """Compare two checkpoints via git diff on operation log."""
         if not self.git.is_available():
             return {"success": False, "error": "git not available"}
-        return self.git.diff(f"checkpoint/{name_a}", f"checkpoint/{name_b}")
+        if not self.git.is_repo():
+            return {"success": False,
+                    "error": "project dir is not a git repository — checkpoint tags unavailable"}
+        return self.git.diff(_tag_name(name_a), _tag_name(name_b))
 
     # -- git log ------------------------------------------------------------
 
     def recent_history(self, max_count: int = 10) -> List[Dict[str, str]]:
-        if not self.git.is_available():
+        if not self._git_enabled():
             return []
         return self.git.log(max_count)
