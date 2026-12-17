@@ -18,6 +18,10 @@ All notable changes to this project are documented here, following [Keep a Chang
 - **Tool surface**: removed the placeholder `cst_get_s_parameters` tool (always returned "not implemented"); the server now exposes 52 tools, matching the docs.
 - **Startup**: a missing `cst.interface` raises an actionable `ImportError` mentioning `CST_INSTALL_DIR`; the entry-point log no longer counts `dir(mcp)` attributes.
 
+**Changed**
+
+- **Hooks refactored into a protocol-neutral core + swappable I/O shell**: all reminder logic now lives in `hooks/hook_core.py` (pure functions, no stdin/stdout); the Claude Code stdin/stdout JSON protocol is isolated in `hooks/claude_code.py`; `pre_vba.py` / `post_vba.py` / `post_mutate.py` / `stop_check.py` are thin entry scripts. Supporting another client's hook protocol means adding a sibling shell module — the core and the entry scripts stay unchanged. Behaviour in Claude Code is unchanged.
+
 **Docs**
 
 - `SECURITY.md`: replaced the `<owner>` placeholder with the real repository owner.
@@ -63,6 +67,10 @@ Initial release.
 - **VBA 字符串转义**：拼进 VBA 的用户字符串统一经 `_vba_str()` 处理（双引号加倍、CR/LF 替换为空格），防止 VBA 字符串逃逸。
 - **工具集**：移除占位工具 `cst_get_s_parameters`（永远返回 "not implemented"）；server 现暴露 52 个工具，与文档一致。
 - **启动**：缺少 `cst.interface` 时抛出带 `CST_INSTALL_DIR` 指引的 `ImportError`；入口日志不再用 `dir(mcp)` 数属性。
+
+**变更**
+
+- **hooks 拆分为协议无关核心 + 可替换 I/O 壳**：提醒逻辑全部收进 `hooks/hook_core.py`（纯函数，不碰 stdin/stdout）；Claude Code 的 stdin/stdout JSON 协议隔离在 `hooks/claude_code.py`；`pre_vba.py` / `post_vba.py` / `post_mutate.py` / `stop_check.py` 变为薄入口脚本。接入其它客户端的 hook 协议只需新增一个同层壳模块，核心与入口脚本不动；Claude Code 下行为不变。
 
 **文档**
 

@@ -21,7 +21,7 @@ src/dezip.py           Parser for CST's private DE-ZIP container (.cst) — zipf
 src/popup_utils.py     Popup detect/read/dismiss. Pure Win32 (ctypes + user32.dll), zero third-party deps.
 src/popup_watchdog.py  Popup watchdog: auto-presses Enter on modal dialogs to unblock the solver.
 src/version_manager.py Checkpoint versioning: op log + named snapshots + optional git integration (only when the project dir is itself a git repo).
-hooks/                 4 hooks (pre_vba/post_vba/post_mutate/stop_check); remind only, never block.
+hooks/                 4 hooks (pre_vba/post_vba/post_mutate/stop_check): hook_core.py (protocol-neutral logic) + claude_code.py (Claude Code I/O shell) + 4 thin entry scripts; remind only, never block.
 skills/cst-expert/     Bundled domain-knowledge skill (SKILL.md + references/).
 docs/                  Architecture & verification docs (architecture.md / verification-report.md).
 ```
@@ -95,7 +95,7 @@ src/dezip.py           CST .cst 私有 DE-ZIP 容器解析（Python zipfile 打�
 src/popup_utils.py     弹窗检测/读取/关闭。纯 Win32（ctypes + user32.dll），零第三方依赖。
 src/popup_watchdog.py  弹窗看门狗：识别模态弹窗自动按 Enter，防求解阻塞。
 src/version_manager.py checkpoint 版本管理：操作日志 + 命名快照 + 可选 git 集成（仅当工程目录本身是 git 仓库）。
-hooks/                 4 个 hook（pre_vba/post_vba/post_mutate/stop_check），只提醒、不阻断。
+hooks/                 4 个 hook（pre_vba/post_vba/post_mutate/stop_check）：hook_core.py（协议无关逻辑）+ claude_code.py（Claude Code I/O 壳）+ 4 个薄入口脚本，只提醒、不阻断。
 skills/cst-expert/     内嵌领域知识库 skill（SKILL.md + references/）。
 docs/                  架构与验证文档（architecture.md / verification-report.md）。
 ```

@@ -25,6 +25,8 @@ jobs:
             src/popup_utils.py \
             src/popup_watchdog.py \
             src/version_manager.py \
+            hooks/hook_core.py \
+            hooks/claude_code.py \
             hooks/pre_vba.py \
             hooks/post_vba.py \
             hooks/post_mutate.py \

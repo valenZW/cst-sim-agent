@@ -87,7 +87,7 @@ Geometry/solver tools take the same chain; only the thin `server.py` wrapper cha
 3. If it writes VBA, inline the VBA block, wrap every user-supplied string interpolated into a VBA string literal with `_vba_str()`, and check whether it should enter `_VBA_STATIC_BLOCK` or the `post_mutate.py` whitelist;
 4. If it's a critical operation (mutates model/project), confirm it hits the save whitelist in `post_mutate.py`.
 
-**Add a new hook constraint**: declare the event + matcher in `hooks/hooks.json`, put the script in `hooks/` (wrapper format: read stdin JSON → output `{"systemMessage": ..., "hookSpecificOutput": {...}}` → `exit 0`; remind only, never block).
+**Add a new hook constraint**: declare the event + matcher in `hooks/hooks.json`, put the protocol-neutral logic in `hooks/hook_core.py` (pure functions: event arguments → reminder text), and add a thin entry script in `hooks/` that calls the Claude Code shell (`hooks/claude_code.py`: read stdin JSON → call the core → output `{"systemMessage": ..., "hookSpecificOutput": {"hookEventName": ..., "additionalContext": ...}}` → `exit 0`; remind only, never block). Supporting another client's hook protocol means adding a sibling shell module that maps that client's payload to `hook_core` — the core and the entry scripts stay unchanged.
 
 ### 5. External relationships (data-flow view)
 
@@ -238,7 +238,7 @@ hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
 3. 若涉及写 VBA，vba 块内联，拼进 VBA 字符串字面量的用户输入一律经 `_vba_str()` 转义，并检查是否应进 `_VBA_STATIC_BLOCK` 或 `post_mutate.py` 白名单；
 4. 若属关键操作（会改动模型/工程），确认命中 `post_mutate.py` 的保存白名单。
 
-**加一个新 hook 约束**：在 `hooks/hooks.json` 声明事件 + matcher，脚本放 `hooks/`（wrapper 格式：读 stdin JSON → 输出 `{"systemMessage": ..., "hookSpecificOutput": {...}}` → `exit 0`，只提醒不阻断）。
+**加一个新 hook 约束**：在 `hooks/hooks.json` 声明事件 + matcher，协议无关逻辑放 `hooks/hook_core.py`（纯函数：事件参数 → 提醒文本），`hooks/` 下加薄入口脚本调用 Claude Code 壳（`hooks/claude_code.py`：读 stdin JSON → 调核心 → 输出 `{"systemMessage": ..., "hookSpecificOutput": {"hookEventName": ..., "additionalContext": ...}}` → `exit 0`，只提醒不阻断）。接入其它客户端的 hook 协议只需新增一个同层壳模块，把该客户端的事件载荷映射到 `hook_core`——核心与入口脚本不动。
 
 ### 五、外部关系（数据流视角）
 
