@@ -15,7 +15,7 @@ A single-direction call chain with three clearly separated layers:
 Claude Code
    │  MCP (stdio JSON-RPC)
    ▼
-src/server.py        — MCP protocol entry: FastMCP registers 52 tools, each a thin wrapper
+src/server.py        — MCP protocol entry: FastMCP registers 53 tools, each a thin wrapper
    │
    ▼
 src/controller.py    — CSTController (facade): exposes uniform methods to the tool layer,
@@ -29,8 +29,8 @@ Official cst.interface (2026 Python lib) → CST COM → CST Studio Suite
 
 | Module | Responsibility |
 |--------|----------------|
-| `server.py` | MCP entry. `FastMCP("cst-sim-agent")` + module-level singleton `ctl`; 52 `@mcp.tool` functions are all thin wrappers over the controller; static interception before `cst_execute_vba` (see decision 4); stdio transport (stdout = JSON-RPC, logs = stderr). |
-| `controller.py` | Facade. Aggregates one `CSTConnection`, exposes connect / disconnect / open / save / execute_vba / solver / parameter / geometry-material query / SBR / parameter sweep. |
+| `server.py` | MCP entry. `FastMCP("cst-sim-agent")` + module-level singleton `ctl`; 53 `@mcp.tool` functions are all thin wrappers over the controller; static interception before `cst_execute_vba` (see decision 4); stdio transport (stdout = JSON-RPC, logs = stderr). |
+| `controller.py` | Facade. Aggregates one `CSTConnection`, exposes connect / disconnect / open / save / execute_vba (diffs the CST Messages Window around each call to catch silent failures) / solver / parameter / geometry-material query / SBR / parameter sweep (blocking `Start()` runs in a background daemon thread, polled locally via `parameter_sweep_status`). |
 | `connection.py` | Lifecycle. Resolves the official library path before importing `cst.interface` (`CST_INSTALL_DIR` first + auto-detect common install locations) and raises an actionable `ImportError` when the library is missing. Connect (`connect_to_any_or_new`, reuse first), open/close projects (reuse the existing DE by default), disconnect (project triage → close DE → poll to verify process exit, **check only, never kill**); 8-project-type whitelist. |
 | `version_manager.py` | Three-layer versioning: operation log (JSONL) → named snapshots (`checkpoints/index.json`) → optional git integration. Git activates only when the project directory itself is a git repository (no implicit `git init`): each checkpoint is committed and tagged `checkpoint/<name>`; rollback opens the snapshot and never touches git HEAD. |
 | `popup_watchdog.py` | Popup watchdog. `run_with_popup_watchdog(fn, target_pid=...)`: a daemon thread runs `fn`, the main loop enumerates top-level windows **of the target CST process**, and auto-sends Enter (="click OK") when a title matches a keyword. `_send_enter` verifies `GetForegroundWindow() == hwnd` before sending keys; default keywords exclude "Error" (error dialogs carry the only diagnostic info). |
@@ -46,10 +46,11 @@ Using `cst_execute_vba(...)` (the most typical fallback channel):
 ```
 ① server.py receives the MCP call
 ② _vba_static_check(): statically intercepts operations that have dedicated tools (SaveAs/Close/parameter-type etc.); on a hit, returns an error without touching CST
-③ ctl.execute_vba(): validates connection + gets model3d
+③ ctl.execute_vba(): validates connection + gets model3d + snapshots Project.get_messages()
 ④ run_with_popup_watchdog(model.add_to_history("vba bridge", code), target_pid=<CST DE pid>)
      — add_to_history writes history (replayable), not a direct macro-engine call; popups during execution are auto-Entered by the watchdog (windows of the CST process only, foreground verified before sending keys)
-⑤ result returns layer by layer: {"success", "message"} → MCP → Claude
+⑤ re-reads Project.get_messages(), diffs against the snapshot → {"success", "message", "messages_checked", "new_messages", ["warning"]} → MCP → Claude
+     — new ERROR entries set "warning" (the VBA may have failed without raising); messages_checked=false means the diff was unavailable and the caller should read cst_get_messages
 ```
 
 Geometry/solver tools take the same chain; only the thin `server.py` wrapper changes to the matching method (e.g. `cst_create_brick` → `ctl` → inline VBA block → the same `execute_vba` channel).
@@ -60,13 +61,13 @@ Geometry/solver tools take the same chain; only the thin `server.py` wrapper cha
 2. **Process/project two-layer separation**: `cst_create_project` only creates a blank project in the current process, never disconnects and restarts; whether to create is decided solely by the explicit parameter `new_project`, never by on-the-fly state (avoids a second call accidentally reusing an old project with stale geometry).
 3. **Channel selection: VBA primary, official Python API auxiliary**: there are two channels for operating CST — the official Python API (`cst.interface` direct calls) and VBA strings (`execute_vba` → `add_to_history`). Decision rule in one sentence: **use the official API when it can reliably do it directly; otherwise use VBA**.
    - **VBA is the workhorse** (modeling primitives, materials, ports, SBR config, STEP import, frequency setting, etc.): ① broadest coverage — nearly every CST UI operation has a VBA command (the 8-domain syntax library is the evidence), whereas the official Python library is incomplete and version-shifty (2024→2026 changed a lot); VBA commands are relatively stable; ② writable history — VBA enters the modeling history via `add_to_history`, is replayable/undoable and identical to manual GUI operations, while some Python direct calls leave no history trace and can't be replayed in the GUI; ③ the knowledge base is VBA-first — official docs and examples document VBA most completely, so the agent looks it up and uses it directly.
-   - **Official Python API is the precision channel** (parameter read/write, solver control, status query, parameter sweep, history rebuild): officially and reliably wrapped, and VBA can't see simulation tasks in the history context.
+   - **Official Python API is the precision channel** (parameter read/write, solver control, status query, parameter sweep, history rebuild): officially and reliably wrapped, and VBA can't see simulation tasks in the history context. (`start_solver()` is asynchronous; `ParameterSweep.Start()` blocks, so the sweep runs in a background thread — see decision 10.)
    - **VBA risks & countermeasures**:
 
    | Risk | Mechanized countermeasure | Effect |
    |------|---------------------------|--------|
    | **Phantom methods**: VBA is interpreted with no compile-time check; a wrong method/argument raises `(10091)` at runtime, or even fails silently (wrote but didn't take effect) | 8-domain `vba_syntax` knowledge base + `pre_vba`/`post_vba` hooks ("check the library before writing; writing from memory = violation") + `_vba_static_check` static interception | most phantom methods eliminated at the source; look it up and use it, no trial-and-error |
-   | **Silent failure**: VBA errors aren't thrown directly; you must read the CST message window | `post_vba` hook forces "immediately call `cst_get_messages` after execution" | silent failures are caught |
+   | **Silent failure**: VBA errors aren't thrown directly; you must read the CST message window | `execute_vba` snapshots `Project.get_messages()` before/after each call and returns `new_messages` (+ `warning` on new ERROR entries); `post_vba` hook tells the caller to inspect those fields and call `cst_get_messages` when warned | silent failures surface in the tool result itself |
    | **Modal popup blocks COM**: a confirmation dialog during execution hangs the call | four-tier popup defense (decision 6) | long tasks don't hang; popups handled automatically |
    | **Illegal commands pollute history**: e.g. `RebuildAll` breaks replay; History update fails | official API direct call (`full_history_rebuild`) + static interception of RebuildAll | clean, replayable history |
    | **History context can't see simulation tasks**: parameters/sweeps via VBA always fail | official API direct call (`MakeSureParameterExists` / `ParameterSweep` RemoteObject) | reliable parameterization and sweeping |
@@ -77,6 +78,7 @@ Geometry/solver tools take the same chain; only the thin `server.py` wrapper cha
 7. **Hooks only remind, never block**: all hooks inject prompt text only (systemMessage / additionalContext), returning no `permissionDecision`. The iron rule is "check the library first, don't blind-try", not "forbid operations"; blocking would break the agent's freedom and debugging ability.
 8. **Disconnect must be graceful; taskkill is forbidden**: `disconnect` first triages projects (save valuable ones, close temporary ones directly), then closes the DE, then polls to verify the process pid has exited — check only, never kill; taskkill would kill the MCP server as collateral.
 9. **Explicit UTF-8 text I/O**: every `open()` passes an explicit `encoding="utf-8"`, avoiding Windows-default GBK read/write mismatches; the source itself is all UTF-8 without BOM.
+10. **No blocking CST call holds an MCP request**: the client times out on long tool calls, so any CST call that blocks for minutes-to-hours must leave the request thread. `Model3D.start_solver()` is already asynchronous — `cst_run_simulation` returns once submitted and the caller polls `cst_is_solver_running`. `ParameterSweep.Start()`, by contrast, blocks until the whole sweep finishes, so `cst_parameter_sweep` configures the sweep synchronously and runs `Start()` in a daemon thread, returning at once with `state: "running"` and a `job_id`. `cst_parameter_sweep_status` is a purely local lookup (no CST RPC, never blocks) and a second sweep is rejected while one is running. A live probe confirmed the CST bridge serves concurrent RPCs from other threads while `Start()` is blocked, so other tools keep working during a sweep.
 
 ### 4. Extension points
 
@@ -166,7 +168,7 @@ Claude Code's long context + prompt caching + on-demand Read already covers most
 Claude Code
    │  MCP（stdio JSON-RPC）
    ▼
-src/server.py        —— MCP 协议入口：FastMCP 注册 52 个工具，每个是薄封装
+src/server.py        —— MCP 协议入口：FastMCP 注册 53 个工具，每个是薄封装
    │
    ▼
 src/controller.py    —— CSTController（门面层 Facade）：对工具层暴露统一方法，
@@ -180,8 +182,8 @@ src/connection.py    —— CSTConnection（最底层通道）：CST 进程与�
 
 | 模块 | 职责 |
 |------|------|
-| `server.py` | MCP 入口。`FastMCP("cst-sim-agent")` + 全局单例 `ctl`；52 个 `@mcp.tool` 全是对 controller 的薄封装；`cst_execute_vba` 前做静态拦截（见决策 4）；stdio 传输（stdout 走 JSON-RPC，日志走 stderr） |
-| `controller.py` | 门面层。聚合一个 `CSTConnection`，暴露 connect / disconnect / open / save / execute_vba / 求解器 / 参数 / 几何材料查询 / SBR / 参数扫描等统一方法 |
+| `server.py` | MCP 入口。`FastMCP("cst-sim-agent")` + 全局单例 `ctl`；53 个 `@mcp.tool` 全是对 controller 的薄封装；`cst_execute_vba` 前做静态拦截（见决策 4）；stdio 传输（stdout 走 JSON-RPC，日志走 stderr） |
+| `controller.py` | 门面层。聚合一个 `CSTConnection`，暴露 connect / disconnect / open / save / execute_vba（执行前后比对 CST 消息窗口，捕获静默失败）/ 求解器 / 参数 / 几何材料查询 / SBR / 参数扫描（阻塞的 `Start()` 放后台 daemon 线程，`parameter_sweep_status` 本地轮询）等统一方法 |
 | `connection.py` | 生命周期层。在 `import cst.interface` 之前解析官方库路径（`CST_INSTALL_DIR` 优先 + 自动探测常见安装位置），库缺失时抛出带指引的 `ImportError`。连接（`connect_to_any_or_new` 复用优先）、打开/关闭工程（默认复用已有 DE）、断开（工程分流处置 → 关 DE → 轮询验证进程退出，**只查不杀**）；8 种工程类型白名单 |
 | `version_manager.py` | 版本管理三层：操作日志（JSONL）→ 命名快照（checkpoints/index.json）→ 可选 git 集成。仅当工程目录本身是 git 仓库时才启用 git（不隐式 `git init`）：每个 checkpoint 提交并打 `checkpoint/<name>` 标签；回滚只打开快照，不动 git HEAD |
 | `popup_watchdog.py` | 弹窗看门狗。`run_with_popup_watchdog(fn, target_pid=...)`：daemon 线程跑 fn，主循环只枚举**目标 CST 进程**的顶层窗口，标题命中关键词自动发 Enter（= 点确认按钮）。`_send_enter` 发键前校验 `GetForegroundWindow() == hwnd`；默认关键词不含 "Error"（错误框承载唯一诊断信息） |
@@ -197,10 +199,11 @@ hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
 ```
 ① server.py 收到 MCP 调用
 ② _vba_static_check()：静态拦截命中专用工具的操作（SaveAs/Close/参数类等），命中即返回错误，不碰 CST
-③ ctl.execute_vba()：校验连接 + 取 model3d
+③ ctl.execute_vba()：校验连接 + 取 model3d + 快照 Project.get_messages()
 ④ run_with_popup_watchdog(model.add_to_history("vba bridge", code), target_pid=<CST DE pid>)
      —— add_to_history 是写历史（可回放），非直调宏引擎；执行期间弹窗由 watchdog 自动 Enter（只处理 CST 进程的窗口，发键前校验前台）
-⑤ 结果逐层返回：{"success", "message"} → MCP → Claude
+⑤ 再读一次 Project.get_messages()，与快照比对 → {"success", "message", "messages_checked", "new_messages", ["warning"]} → MCP → Claude
+     —— 新增 ERROR 会附 "warning"（VBA 可能未抛异常却已失败）；messages_checked=false 表示比对不可用，调用方应自行调 cst_get_messages
 ```
 
 几何/求解工具走同一条链，只是 `server.py` 的薄封装换成对应方法（如 `cst_create_brick` → `ctl` → 内联 VBA 块 → 同一 `execute_vba` 通道）。
@@ -211,13 +214,13 @@ hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
 2. **进程层永远复用、工程层显式新建（两层分离）**：`cst_create_project` 只在当前进程里新建空白工程，绝不 disconnect 重启；是否新建只由显式参数 `new_project` 决定，不看现场状态（避免二次调用误复用旧工程、残留旧几何）。
 3. **通道选型：VBA 为主、官方 Python API 为辅**：操作 CST 有两条通道——官方 Python API（`cst.interface` 直调）与 VBA 字符串（`execute_vba` → `add_to_history`）。决策规则一句话：**能用官方 API 可靠直调 → 直调；否则 → VBA**。
    - **VBA 是操作主力**（建模原语、材料、端口、SBR 配置、STEP 导入、频率设置等）：① 覆盖面最全——CST 几乎所有 UI 操作都有对应 VBA 命令（知识库 8 域语法库即是佐证），官方 Python 库覆盖不全且接口随版本漂移（2024→2026 多有变化），VBA 命令相对稳定；② 可写历史——VBA 经 `add_to_history` 进入建模历史，可回放、可撤销、与 GUI 手工操作完全一致，部分 Python 直调不在历史留痕、工程在 GUI 中不可回放；③ 知识库以 VBA 为主——官方文档与案例库对 VBA 记录最完整，agent 查库即用。
-   - **官方 Python API 是精确通道**（参数读写、求解控制、状态查询、参数扫描、历史重建）：官方已可靠封装、且 VBA 在历史上下文读不到仿真任务的操作。
+   - **官方 Python API 是精确通道**（参数读写、求解控制、状态查询、参数扫描、历史重建）：官方已可靠封装、且 VBA 在历史上下文读不到仿真任务的操作。（`start_solver()` 本身异步；`ParameterSweep.Start()` 阻塞，故扫描在后台线程跑——见决策 10。）
    - **VBA 风险与对策**：
 
    | VBA 通道的风险 | 机制化对策 | 效果 |
    |----------------|-----------|------|
    | **幽灵方法**：VBA 解释执行、无编译期检查，方法名/参数写错运行时报 `(10091)`，甚至静默失败（写了没生效） | 知识库 8 域 vba_syntax + `pre_vba`/`post_vba` hook「写前查库、凭记忆写 = 违规」+ `_vba_static_check` 静态拦截 | 从源头消灭大部分幽灵方法；查库即用，不靠试错 |
-   | **静默失败**：VBA 执行后错误不直接抛，要读 CST 消息窗口 | `post_vba` hook 强制「执行后立即 `cst_get_messages` 查消息窗口」 | 静默失败被捕获，不裸奔 |
+   | **静默失败**：VBA 执行后错误不直接抛，要读 CST 消息窗口 | `execute_vba` 执行前后快照 `Project.get_messages()` 并比对，返回 `new_messages`（新增 ERROR 附 `warning`）；`post_vba` hook 提示先看这些字段，有 warning 再调 `cst_get_messages` | 静默失败在工具返回里直接暴露 |
    | **模态弹窗阻塞 COM**：执行中 CST 弹确认框会挂起调用、卡死等待 | 弹窗防御四级链（见决策 6） | 长任务不卡死，弹窗自动处理 |
    | **非合法命令污染历史**：如 `RebuildAll` 写入历史后重放报错、History update 失败 | 官方 API 直调（`full_history_rebuild`）+ 静态拦截 RebuildAll | 历史干净、可回放 |
    | **历史上下文读不到仿真任务**：参数/扫描走 VBA 必失败 | 官方 API 直调（`MakeSureParameterExists` / `ParameterSweep` RemoteObject） | 参数化与扫描可靠 |
@@ -228,6 +231,7 @@ hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
 7. **hooks 只提醒、不阻断**：所有 hook 只注入提示文本（systemMessage / additionalContext），不返回 `permissionDecision`。铁律是「先查库、不盲试」，不是「禁止操作」；阻断会破坏 agent 的自由度与调试能力。
 8. **断开必须优雅关闭，禁止 taskkill**：`disconnect` 先对工程分流处置（有价值工程保存、临时工程直接关），再关 DE，最后轮询验证进程 pid 已退出——只查不杀，taskkill 会连坐杀死 MCP server。
 9. **文本 I/O 显式 UTF-8**：所有 `open()` 显式 `encoding="utf-8"`，避免 Windows 默认 GBK 编码导致读写不一致；源码本身全部 UTF-8 无 BOM。
+10. **阻塞的 CST 调用不占着 MCP 请求线程**：客户端会对长时间工具调用超时，凡可能阻塞数分钟到数小时的 CST 调用都必须离开请求线程。`Model3D.start_solver()` 本身异步——`cst_run_simulation` 提交后即返回，调用方轮询 `cst_is_solver_running`。`ParameterSweep.Start()` 则阻塞到整个扫描结束，因此 `cst_parameter_sweep` 同步完成扫描配置后把 `Start()` 放进 daemon 线程，立即返回 `state: "running"` 与 `job_id`；`cst_parameter_sweep_status` 纯本地查询（不发 CST RPC、不阻塞），已有扫描运行时拒绝再启动。实测在 `Start()` 阻塞期间 CST 桥仍可从其它线程并发 RPC，扫描期间其余工具照常可用。
 
 ### 四、扩展点
 

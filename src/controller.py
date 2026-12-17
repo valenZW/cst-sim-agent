@@ -22,7 +22,10 @@ CST Controller — cst-sim-agent 统一控制器。
 """
 
 import os
+import re
 import math
+import time
+import threading
 import logging
 from collections import OrderedDict
 from typing import Dict, Any, List, Tuple, Optional
@@ -39,12 +42,58 @@ HAS_MZCST = True
 logger = logging.getLogger(__name__)
 
 
+# CST 错误消息常见措辞——只用来把「新增消息里疑似错误」的条目标出来提醒，
+# 不据此改写 success（消息窗口文本格式不是稳定契约）。
+_VBA_ERROR_HINT = re.compile(
+    r"(?i)(\berror\b|\bfail(?:ed|s|ure)?\b|\binvalid\b|\bcannot\b|\bunable\b|"
+    r"\bunknown\b|\bexception\b|does not exist|\bnot found\b|\bnot exist\b|&h8000)"
+)
+
+
+def _diff_messages(before: List[Dict[str, str]], after: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    """Return messages that appeared in `after` relative to `before`.
+
+    get_messages() 实测为累积列表（after 以 before 为前缀）；同时兼容滚动窗口/
+    仅返回新增的实现（按多重集差集处理）。
+    """
+    if after == before:
+        return []
+    if before and len(after) > len(before) and after[:len(before)] == before:
+        return after[len(before):]
+    remaining = list(before)
+    new: List[Dict[str, str]] = []
+    for msg in after:
+        if msg in remaining:
+            remaining.remove(msg)
+        else:
+            new.append(msg)
+    return new
+
+
+def _format_message(msg: Dict[str, str]) -> str:
+    typ = (msg.get("type") or "").strip()
+    text = msg.get("text", "")
+    return f"[{typ}] {text}" if typ else text
+
+
+def _is_error_message(msg: Dict[str, str]) -> bool:
+    """Prefer CST's own message type; fall back to text heuristics when untyped."""
+    typ = (msg.get("type") or "").upper()
+    if typ:
+        return "ERR" in typ or "FAIL" in typ or "FATAL" in typ
+    return bool(_VBA_ERROR_HINT.search(msg.get("text", "")))
+
+
 class CSTController:
     """Main controller — one-stop entry for all CST operations."""
 
     def __init__(self):
         self.connection: Optional[CSTConnection] = None
         self._initialized: bool = False
+        # 后台参数扫描作业（parameter_sweep 把阻塞的 Start() 放进守护线程）
+        self._sweep_lock = threading.RLock()
+        self._sweep_job: Optional[Dict[str, Any]] = None
+        self._sweep_job_id: int = 0
 
     # ------------------------------------------------------------------
     # lifecycle
@@ -183,8 +232,13 @@ class CSTController:
     def execute_vba(self, vba_code: str) -> Dict[str, Any]:
         """Execute a raw VBA string through CST's internal interpreter.
 
+        部分 VBA 失败不抛异常、只写 CST 消息窗口（静默失败）：执行前后各读一次
+        Project.get_messages()，把新增消息随结果返回（new_messages），其中疑似
+        错误的条目会附 warning。消息读取失败不影响执行结果本身。
+
         Returns:
-            {"success": bool, "message": str}
+            {"success": bool, "message": str, "messages_checked": bool,
+             "new_messages": [str], "warning"?: str}
         """
         if not self.is_connected():
             return {"success": False, "message": "Not connected to CST"}
@@ -192,6 +246,12 @@ class CSTController:
             model = self.connection.get_model3d()
             if not model:
                 return {"success": False, "message": "No 3D modeler available"}
+
+            before: Optional[List[Dict[str, str]]] = None
+            try:
+                before = self.connection.get_messages()
+            except Exception as exc:
+                logger.debug("get_messages before VBA failed: %s", exc)
 
             def _run() -> None:
                 model.add_to_history("vba bridge", vba_code)
@@ -206,35 +266,74 @@ class CSTController:
             msg = "VBA executed"
             if handled:
                 msg += f"（watchdog 自动确认弹窗 {handled} 次）"
-            return {"success": True, "message": msg}
+            result: Dict[str, Any] = {"success": True, "message": msg}
+
+            after: Optional[List[Dict[str, str]]] = None
+            if before is not None:
+                try:
+                    after = self.connection.get_messages()
+                except Exception as exc:
+                    logger.debug("get_messages after VBA failed: %s", exc)
+            if before is not None and after is not None:
+                new_msgs = _diff_messages(before, after)
+                result["messages_checked"] = True
+                result["new_messages"] = [_format_message(m) for m in new_msgs]
+                errors = [m for m in new_msgs if _is_error_message(m)]
+                if errors:
+                    result["warning"] = (
+                        f"CST 消息窗口新增 {len(new_msgs)} 条消息，其中 {len(errors)} 条为错误："
+                        "VBA 可能静默失败。请先核对 new_messages（或 cst_get_messages）再继续。"
+                    )
+            else:
+                result["messages_checked"] = False
+            return result
         except Exception as exc:
             logger.error("VBA execution failed: %s", exc)
             return {"success": False, "message": str(exc)}
+
+    def get_messages(self) -> Dict[str, Any]:
+        """Read CST message window content (errors, warnings, info)."""
+        if not self.is_connected():
+            return {"success": False, "error": "Not connected"}
+        try:
+            msgs = self.connection.get_messages()
+            return {
+                "success": True,
+                "count": len(msgs),
+                "error_count": sum(1 for m in msgs if _is_error_message(m)),
+                "messages": [_format_message(m) for m in msgs],
+            }
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
 
     # ------------------------------------------------------------------
     # frequency
     # ------------------------------------------------------------------
 
-    def set_frequency_range(self, fmin: float, fmax: float) -> bool:
+    def set_frequency_range(self, fmin: float, fmax: float) -> Dict[str, Any]:
         """Set simulation frequency range (GHz).
 
         官方权威 VBA 块（vba_syntax/solver.md §0）：
         `Solver.FrequencyRange "min", "max"` —— 无 .Reset，直接调用。
-        通过 execute_vba 执行（会给 execute_vba 挂弹窗 watchdog）。
+        通过 execute_vba 执行（会给 execute_vba 挂弹窗 watchdog），
+        返回 execute_vba 的结果（含 new_messages / warning 静默失败检测）。
         """
+        if not (math.isfinite(fmin) and math.isfinite(fmax)) or fmin <= 0 or fmax <= fmin:
+            return {"success": False,
+                    "error": f"非法频率范围: fmin={fmin}, fmax={fmax}（需满足 0 < fmin < fmax，单位 GHz）"}
         if not self.is_connected():
-            return False
+            return {"success": False, "message": "Not connected to CST"}
         try:
             vba = f'Solver.FrequencyRange "{fmin:g}", "{fmax:g}"'
             result = self.execute_vba(vba)
             if not result.get("success"):
                 logger.error("set_frequency_range VBA failed: %s", result.get("message"))
-                return False
+                return result
             logger.info("Frequency range set to %g–%g GHz", fmin, fmax)
-            return True
+            return result
         except Exception as exc:
             logger.error("set_frequency_range failed: %s", exc)
-            return False
+            return {"success": False, "message": str(exc)}
 
     # ------------------------------------------------------------------
     # parameter get / set
@@ -296,10 +395,11 @@ class CSTController:
     # ------------------------------------------------------------------
 
     def start_solver(self) -> bool:
-        """Start the solver and wait for completion.
+        """Start the currently selected solver asynchronously.
 
-        官方 Project 无 solver()。正解：官方 Model3D.start_solver()，
-        阻塞等待求解完成（CST 内部处理弹窗）。
+        官方 Project 无 solver()。正解：官方 Model3D.start_solver()——官方文档
+        明确其为异步（立即返回、不等待求解完成）；完成性由调用方轮询
+        is_solver_running() 或校验产物（BP-026）。
         """
         if not self.is_connected():
             return False
@@ -602,13 +702,26 @@ class CSTController:
     #   3) Start 前 DeleteAllSequences 清理旧 sequence，否则重跑报
     #      "The specified sequence does already exist"。
     # `.AddParameter_Samples(seq, param, from, to, steps, log)` 6 参数。
-    # 职责 = 配置+启动+等待（Start 阻塞）；结果读取依赖求解器类型，不在本方法范围。
+    # Start 是同步阻塞调用（跑完整轮扫描才返回）——已移入后台守护线程，
+    # MCP 调用立即返回 job 状态，避免拖到客户端工具超时；状态查询纯本地。
+    # 结果读取依赖求解器类型，不在本方法范围。
     # ------------------------------------------------------------------
+
+    def _sweep_snapshot(self) -> Optional[Dict[str, Any]]:
+        """Copy the current sweep job (with live elapsed time) under the lock."""
+        with self._sweep_lock:
+            job = self._sweep_job
+            if job is None:
+                return None
+            snap = {k: v for k, v in job.items() if not k.endswith("_ts")}
+            end = job.get("finished_ts") or time.time()
+            snap["elapsed_seconds"] = round(end - job["started_ts"], 1)
+            return snap
 
     def parameter_sweep(self, param_name: str, from_value: float,
                         to_value: float, steps: int,
                         logarithmic: bool = False) -> Dict[str, Any]:
-        """Configure and run a native CST ParameterSweep (官方 API 直调).
+        """Configure a native CST ParameterSweep and run it in the background.
 
         VBA 版走 execute_vba 的 add_to_history 建模历史上下文，
         ParameterSweep.Start 报 "Simulation type is undefined"
@@ -620,14 +733,36 @@ class CSTController:
              （V2 空参数报 "Unknown simulation type"，V1 不调报
              "Simulation type is undefined"；带任务名才成功）；
           3) AddSequence → AddParameter_Samples → Start。
-        Start 是阻塞的（跑完整轮扫描后才返回）。职责 = 配置+启动+等待；
-        结果读取依赖求解器类型，不在本方法范围。
+
+        配置在请求线程同步完成（错误当场返回）；阻塞的 `Start()` 放进守护
+        线程，本方法立即返回。实测（CST 2026）cst.interface 的 Bus 连接支持
+        跨线程并发调用且等待期间释放 GIL：扫描运行中其它工具（如
+        cst_is_solver_running / cst_get_messages）仍可正常返回。
+        完成性由调用方轮询 `parameter_sweep_status()`（纯本地，不发 CST RPC）。
         """
         if not self.is_connected():
             return {"success": False, "error": "Not connected to CST"}
+        if not param_name or not isinstance(param_name, str):
+            return {"success": False, "error": "param_name 不能为空"}
+        if not (math.isfinite(from_value) and math.isfinite(to_value)):
+            return {"success": False, "error": "from_value / to_value 必须是有限数值"}
+        if int(steps) < 2:
+            return {"success": False,
+                    "error": f"steps 必须 >= 2（收到 {steps}）：扫描至少需要 from 与 to 两个样本"}
+        if from_value == to_value:
+            return {"success": False, "error": "from_value 与 to_value 不能相等（扫描范围为空）"}
+        if logarithmic and (from_value <= 0 or to_value <= 0):
+            return {"success": False, "error": "对数扫描要求 from_value > 0 且 to_value > 0"}
         m3d = self.connection.get_model3d()
         if not m3d:
             return {"success": False, "error": "No 3D modeler available"}
+
+        with self._sweep_lock:
+            if self._sweep_job and self._sweep_job["state"] == "running":
+                return {"success": False,
+                        "error": "已有参数扫描在后台运行；请先轮询 cst_parameter_sweep_status 直到 state 非 running",
+                        "job": self._sweep_snapshot()}
+
         try:
             # 确保参数存在（官方 API，复用 set_parameter 的正解）
             m3d.MakeSureParameterExists(param_name, f"{from_value:g}")
@@ -636,12 +771,62 @@ class CSTController:
             ps.SetSimulationType("Parameter Sweep1")
             ps.AddSequence("Sweep")
             ps.AddParameter_Samples("Sweep", param_name, from_value,
-                                    to_value, steps, logarithmic)
-            ps.Start()  # 阻塞直到全部样本求解完成
-            logger.info("Parameter sweep on '%s' %g→%g (%d steps) done",
-                        param_name, from_value, to_value, steps)
-            return {"success": True,
-                    "message": f"Parameter sweep on '{param_name}' completed"}
+                                    to_value, int(steps), logarithmic)
         except Exception as exc:
-            logger.error("parameter_sweep failed: %s", exc)
+            logger.error("parameter_sweep setup failed: %s", exc)
             return {"success": False, "error": str(exc)}
+
+        job = {
+            "job_id": self._sweep_job_id + 1,
+            "state": "running",
+            "param_name": param_name,
+            "from_value": from_value,
+            "to_value": to_value,
+            "steps": int(steps),
+            "logarithmic": bool(logarithmic),
+            "started_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "finished_at": None,
+            "error": None,
+            "started_ts": time.time(),
+            "finished_ts": None,
+        }
+        with self._sweep_lock:
+            self._sweep_job_id = job["job_id"]
+            self._sweep_job = job
+
+        def _run_sweep() -> None:
+            err: Optional[str] = None
+            t0 = time.time()
+            try:
+                ps.Start()  # 阻塞直到全部样本求解完成
+            except Exception as exc:
+                err = f"{type(exc).__name__}: {exc}"
+                logger.error("parameter_sweep failed: %s", exc)
+            with self._sweep_lock:
+                job["finished_ts"] = time.time()
+                job["finished_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                job["error"] = err
+                job["state"] = "failed" if err else "succeeded"
+            if not err:
+                logger.info("Parameter sweep on '%s' %g→%g (%d steps) done in %.1fs",
+                            param_name, from_value, to_value, steps, time.time() - t0)
+
+        th = threading.Thread(target=_run_sweep, daemon=True, name="cst-parameter-sweep")
+        th.start()
+
+        snap = self._sweep_snapshot() or {}
+        snap["success"] = True
+        snap["message"] = (
+            "parameter sweep 已在后台启动。CST 的 ParameterSweep.Start 是阻塞调用，"
+            "已移出请求线程；请轮询 cst_parameter_sweep_status（本地查询，不阻塞）直到 state 非 running。"
+        )
+        return snap
+
+    def parameter_sweep_status(self) -> Dict[str, Any]:
+        """Current background sweep job status — purely local (no CST RPC)."""
+        snap = self._sweep_snapshot()
+        if snap is None:
+            return {"success": True, "state": "none",
+                    "message": "本会话尚未启动过参数扫描"}
+        snap["success"] = True
+        return snap

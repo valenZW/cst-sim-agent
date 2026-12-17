@@ -27,7 +27,7 @@ CST 会主动回传失败的**对象名或方法名**，那是唯一的定位线
 ## 🔴 铁律四：VBA 执行后必须立即查 CST 消息窗口，禁止盲猜
 
 每次 `cst_execute_vba` 调用后（无论成功/失败/超时）：
-1. **先调 `cst_get_messages`** — 读取 CST 消息窗口。弹窗内容、警告、错误原因通常在此。曾有实例：VBA 语法正确但 Solid.Add 连续 7 次报 "Shape does not exist"，全程未查消息 → 浪费约 40 分钟盲猜 component:shape 格式。
+1. **先看 `cst_execute_vba` 返回的 `messages_checked` / `new_messages` / `warning`** — 工具会自动比对执行前后 CST 消息窗口，把新增消息带回来，新增 ERROR 会附 `warning`；有 `warning` 或 `messages_checked=false` 时**调 `cst_get_messages`** 读全量消息窗口。弹窗内容、警告、错误原因通常在此。曾有实例：VBA 语法正确但 Solid.Add 连续 7 次报 "Shape does not exist"，全程未查消息 → 浪费约 40 分钟盲猜 component:shape 格式。
 2. **再调 `cst_check_status`** — 确认 CST 是否响应、是否被模态弹窗卡住（弹窗会阻塞后续 VBA 执行）。
 3. **禁止在未查消息/状态的情况下重试。** 错误信息原文已在 VBA 返回值中，但补充上下文（CST 自身消息窗口）能极大缩小问题定位范围。
 
@@ -39,7 +39,7 @@ CST 会主动回传失败的**对象名或方法名**，那是唯一的定位线
 
 - 多行 `With ... End With` 块透传正常。
 - `STEP` 对象存在，`.Reset` / `.FileName` / `.Id` / `.ScaleToUnit` 均可用。
-- `cst_execute_vba` 以官方 `add_to_history` 抛出的异常判失败；**部分 VBA 失败不抛异常、只写消息窗口**（静默失败），所以执行后必须调 `cst_get_messages` 核对（铁律四）。
+- `cst_execute_vba` 以官方 `add_to_history` 抛出的异常判失败；**部分 VBA 失败不抛异常、只写消息窗口**（静默失败），工具会自动比对执行前后消息窗口（`new_messages` / `warning`），看到 warning 或 `messages_checked=false` 时必须调 `cst_get_messages` 核对（铁律四）。
 - Solid 操作需 `"component:shape"` 格式（非裸名）。
 - Cone/Sphere 参数用括号+数值（非字符串引号）。
 - 布尔运算：`Solid.Add` / `Solid.Subtract` / `Solid.Intersect`，参数 `"component:shape"` 格式。

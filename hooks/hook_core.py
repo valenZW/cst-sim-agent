@@ -66,7 +66,9 @@ def pre_vba_message(vba_code: str) -> str:
 def post_vba_message() -> str:
     """「VBA 执行后查消息窗口 + 下次写前查库」提醒."""
     return (
-        "🔴 CST 铁律：刚执行完 cst_execute_vba——①立即调 `cst_get_messages` 读 CST 消息窗口，"
+        "🔴 CST 铁律：刚执行完 cst_execute_vba——①先看返回里的 messages_checked / new_messages / warning"
+        "（工具已自动比对 CST 消息窗口的新增消息，新增 ERROR 会附 warning）；"
+        "有 warning 或 messages_checked=false 时立即调 `cst_get_messages` 读消息窗口，"
         "再调 `cst_check_status` 确认未被模态弹窗卡住，禁止在未查消息/状态的情况下重试；"
         "若返回错误，错误信息原文完整粘贴（禁止摘写，对象名/方法名是唯一定位线索）。"
         "②下次写 VBA 前先读插件内 `skills/cst-expert/references/knowledge/vba_syntax/` 对应域文件"
@@ -94,7 +96,9 @@ _SAVE_TRIGGERS = (
 
 def post_mutate_message(tool_name: str) -> Optional[str]:
     """会改动模型/工程的工具 → 「立即保存」提醒；只读工具返回 None（静默）."""
-    if not tool_name or not any(t in tool_name for t in _SAVE_TRIGGERS):
+    if not tool_name or tool_name.endswith("_status"):
+        return None
+    if not any(t in tool_name for t in _SAVE_TRIGGERS):
         return None
     return (
         "🔴 CST 铁律（关键操作后立即保存）：刚完成 `%s`，模型/工程已在内存中变更。"

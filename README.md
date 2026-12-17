@@ -20,7 +20,7 @@ cst-sim-agent solves this with a three-layer design: **an MCP toolset** lets nat
 | Geometry query | `cst_query_geometry` / `cst_get_model_tree` / `cst_get_materials` |
 | Modeling primitives | `cst_create_brick` / `cst_create_cylinder` / `cst_create_cone` / `cst_create_sphere` / boolean operations / transforms / delete |
 | Materials | `cst_create_material` / `cst_create_sit_material` (SIT impedance table) / `cst_set_material` |
-| Solver | `cst_set_frequency_range` / `cst_start_solver` / `cst_is_solver_running` / `cst_stop_solver` / `cst_run_simulation` / `cst_parameter_sweep` |
+| Solver | `cst_set_frequency_range` / `cst_start_solver` / `cst_is_solver_running` / `cst_stop_solver` / `cst_run_simulation` / `cst_parameter_sweep` / `cst_parameter_sweep_status` |
 | SBR/RCS | `cst_configure_sbr` / `cst_run_sbr` / `cst_farfield_read` |
 | VBA/scripting | `cst_execute_vba` (arbitrary CST VBA) |
 | Operations | `cst_get_messages` / `cst_check_status` / `cst_detect_popups` / `cst_dismiss_popup` |

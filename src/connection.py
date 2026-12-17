@@ -31,7 +31,7 @@ import sys
 import os
 import time
 import logging
-from typing import Optional, Any, Dict
+from typing import Optional, Any, Dict, List
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -539,6 +539,36 @@ class CSTConnection:
         if not self.is_connected:
             raise RuntimeError("Not connected to CST — call connect() first")
         return self.model3d
+
+    def get_messages(self) -> List[Dict[str, str]]:
+        """Read the CST Messages Window via official Project.get_messages().
+
+        官方返回类型标注为 object；实测返回 list[dict]（如
+        {"text": "...", "type": "ERROR"}，累积保留全部历史消息）。这里统一归一成
+        [{"type": str, "text": str}]，供 cst_get_messages 与 execute_vba 的静默
+        失败检测共用。
+        """
+        if not self.project:
+            return []
+        raw = self.project.get_messages() if hasattr(self.project, "get_messages") else None
+        if raw is None:
+            return []
+        items = raw if isinstance(raw, (list, tuple)) else [raw]
+        out: List[Dict[str, str]] = []
+        for item in items:
+            if isinstance(item, dict):
+                text = item.get("text")
+                typ = item.get("type", "")
+                out.append({
+                    "type": str(typ or ""),
+                    "text": str(item if text is None else text),
+                })
+            elif isinstance(item, str):
+                if item.strip():
+                    out.append({"type": "", "text": item})
+            else:
+                out.append({"type": "", "text": str(item)})
+        return out
 
     def get_project(self) -> Optional[Any]:
         if not self.is_connected:

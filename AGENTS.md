@@ -14,7 +14,7 @@ cst-sim-agent is a **Claude Code plugin** that turns CST Studio Suite into a con
 ### Repo layout
 
 ```
-src/server.py          tool registry: 52 @mcp.tool cst_* tools. Thin wrappers, no business logic.
+src/server.py          tool registry: 53 @mcp.tool cst_* tools. Thin wrappers, no business logic.
 src/controller.py      CSTController facade: all business logic lives here; tools just forward.
 src/connection.py      CST process/project lifecycle (connect, new, open, close, save, project type).
 src/dezip.py           Parser for CST's private DE-ZIP container (.cst) — zipfile can't open it.
@@ -88,7 +88,7 @@ cst-sim-agent 是一个 **Claude Code 插件**：通过 MCP（FastMCP server）+
 ### 仓库结构
 
 ```
-src/server.py          工具注册层：52 个 @mcp.tool 的 cst_* 工具。薄封装，不写业务逻辑。
+src/server.py          工具注册层：53 个 @mcp.tool 的 cst_* 工具。薄封装，不写业务逻辑。
 src/controller.py      CSTController facade：收敛所有业务逻辑，工具层只做转发。
 src/connection.py      CST 进程/工程生命周期（连接、新建、打开、关闭、保存、工程类型）。
 src/dezip.py           CST .cst 私有 DE-ZIP 容器解析（Python zipfile 打不开 .cst）。

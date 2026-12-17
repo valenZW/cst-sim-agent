@@ -4,7 +4,7 @@ r"""
 cst-sim-agent MCP Server — stdio transport for Claude Code.
 
 【文件思路】
-- 本文件是 MCP 协议入口：用 FastMCP 把 CST 能力暴露成 52 个 MCP 工具，供
+- 本文件是 MCP 协议入口：用 FastMCP 把 CST 能力暴露成 53 个 MCP 工具，供
   Claude Code 调用。每个工具都是对 controller.py（CSTController）的薄封装。
 - 调用链：MCP tool → ctl（全局单例 CSTController）→ CSTConnection → 官方
   cst.interface（2026）→ CST COM。
@@ -24,7 +24,7 @@ cst-sim-agent MCP Server — stdio transport for Claude Code.
 Usage (registered automatically by plugin.json):
     py -3 src/server.py
 
-Tools exposed (52):
+Tools exposed (53):
   Connection  : cst_connect, cst_disconnect, cst_open_project, cst_save_project,
                 cst_create_project, cst_list_project_types, cst_get_project_state,
                 cst_close_project
@@ -42,6 +42,7 @@ Tools exposed (52):
                 cst_get_messages
   SBR / RCS   : cst_configure_sbr, cst_run_sbr, cst_farfield_read
   Parameters  : cst_set_parameter, cst_get_parameter, cst_parameter_sweep,
+                cst_parameter_sweep_status,
                 cst_full_history_rebuild
   VBA bridge  : cst_execute_vba
   Version     : cst_save_checkpoint, cst_list_checkpoints, cst_rollback,
@@ -952,20 +953,30 @@ def cst_create_waveguide_port(
 @mcp.tool
 def cst_set_frequency_range(fmin: float, fmax: float) -> Dict[str, Any]:
     """Set the frequency range for the time-domain solver (GHz)."""
-    ok = ctl.set_frequency_range(fmin, fmax)
-    result = {"success": ok, "fmin_ghz": fmin, "fmax_ghz": fmax}
+    res = ctl.set_frequency_range(fmin, fmax)
+    result: Dict[str, Any] = {"success": bool(res.get("success")),
+                              "fmin_ghz": fmin, "fmax_ghz": fmax}
+    for key in ("message", "error", "messages_checked", "new_messages", "warning"):
+        if key in res:
+            result[key] = res[key]
     _log_op("cst_set_frequency_range", {"fmin_ghz": fmin, "fmax_ghz": fmax}, result)
     return result
 
 
 @mcp.tool
 def cst_run_simulation() -> Dict[str, Any]:
-    """Start the CST solver and wait for completion."""
+    """Start the CST solver (asynchronous — returns once submitted).
+
+    Official Model3D.start_solver() does NOT wait for completion.  Poll
+    cst_is_solver_running until False, then verify results/artifacts.
+    """
     if not ctl.is_connected():
         return {"success": False, "error": "Not connected to CST"}
     try:
         ok = ctl.start_solver()
-        result = {"success": ok, "message": "Solver started" if ok else "Solver start failed"}
+        result = {"success": ok,
+                  "message": "Solver started (async) — poll cst_is_solver_running until False"
+                             if ok else "Solver start failed"}
         # start_solver() 异步启动，0.0s 返回、后台跑。
         # 记录启动事件本身；完成性由调用方轮询 is_solver_running 或校验 farfield 产物。
         _log_op("cst_run_simulation", {}, result)
@@ -1016,27 +1027,11 @@ def cst_check_quiet_mode() -> Dict[str, Any]:
 def cst_get_messages() -> Dict[str, Any]:
     """Retrieve CST message window content (errors, warnings, info).
 
-    Reads the official ``Project.get_messages()``.  Useful for diagnosing
-    simulation / VBA failures when quiet mode is on.
+    Reads the official ``Project.get_messages()`` and formats each entry as
+    ``[TYPE] text`` (CST returns ``{"type": ..., "text": ...}`` items).
+    Useful for diagnosing simulation / VBA failures when quiet mode is on.
     """
-    if not ctl.is_connected():
-        return {"success": False, "error": "Not connected"}
-    try:
-        proj = ctl.connection.get_project()
-        # 官方 cst.interface.Project 的方法名是 get_messages()（不存在 messages()）。
-        # 官方标注返回类型为 object：统一归一成字符串列表，避免下游拿到 None/裸对象。
-        raw = proj.get_messages() if hasattr(proj, "get_messages") else None
-        if raw is None:
-            msgs: List[str] = []
-        elif isinstance(raw, str):
-            msgs = [raw] if raw.strip() else []
-        elif isinstance(raw, (list, tuple)):
-            msgs = [m if isinstance(m, str) else str(m) for m in raw]
-        else:
-            msgs = [str(raw)]
-        return {"success": True, "count": len(msgs), "messages": msgs}
-    except Exception as exc:
-        return {"success": False, "error": str(exc)}
+    return ctl.get_messages()
 
 
 @mcp.tool
@@ -1137,28 +1132,44 @@ def cst_parameter_sweep(
     steps: int,
     logarithmic: bool = False,
 ) -> Dict[str, Any]:
-    """【已实现】Configure and run a native CST ParameterSweep.
+    """【已实现】Configure a native CST ParameterSweep and start it in the background.
 
     Wraps controller.parameter_sweep() — official Model3D.ParameterSweep
-    RemoteObject direct call. Must SetSimulationType
-    "Parameter Sweep1" + DeleteAllSequences first. Start is
-    BLOCKING — returns only after all samples have been simulated.
-    Result reading is out of scope (depends on solver type).
+    RemoteObject direct call (SetSimulationType "Parameter Sweep1" +
+    DeleteAllSequences first).  Configuration happens synchronously (errors
+    return immediately), but the blocking ``Start()`` runs in a daemon thread:
+    this tool returns at once with ``state: "running"`` and a ``job_id``.
+    Poll ``cst_parameter_sweep_status`` (local, no CST RPC) until ``state``
+    is ``succeeded`` or ``failed``.  Other CST tools keep working while the
+    sweep runs.  Result reading is out of scope (depends on solver type).
 
     Args:
         param_name: Parameter to sweep (must exist or be created).
-        from_value, to_value: Sweep range.
+        from_value, to_value: Sweep range (must differ; log sweep requires > 0).
         steps: Number of samples (>=2).
         logarithmic: Use logarithmic sweep spacing.
 
     Returns:
-        {"success": true, "message": ...} or {"success": false, "error": ...}.
+        On start: {"success": true, "state": "running", "job_id": N, ...}
+        or {"success": false, "error": ...}.
     """
     result = ctl.parameter_sweep(param_name, from_value, to_value, steps, logarithmic)
     _log_op("cst_parameter_sweep",
             {"param_name": param_name, "from": from_value, "to": to_value, "steps": steps},
             result)
     return result
+
+
+@mcp.tool
+def cst_parameter_sweep_status() -> Dict[str, Any]:
+    """Check the background parameter sweep started by cst_parameter_sweep.
+
+    Purely local lookup (no CST RPC, never blocks on a running sweep).
+    Returns {"success": true, "state": "none"|"running"|"succeeded"|"failed",
+    "job_id", "param_name", "from_value", "to_value", "steps", "logarithmic",
+    "started_at", "finished_at", "elapsed_seconds", "error"}.
+    """
+    return ctl.parameter_sweep_status()
 
 
 # =============================================================================
@@ -1276,6 +1287,11 @@ def cst_execute_vba(vba_code: str) -> Dict[str, Any]:
 
     Use this for any CST operation not directly wrapped by other tools.
     The VBA code runs through CST's internal VBA interpreter (add_to_history).
+    The tool snapshots the CST Messages Window before and after execution and
+    returns new entries in ``new_messages``, with a ``warning`` when new ERROR
+    entries appear (some VBA failures are silent and only show up there).
+    ``messages_checked=false`` means the window could not be read — call
+    cst_get_messages afterwards in that case.
     """
     blocked = _vba_static_check(vba_code)
     if blocked:

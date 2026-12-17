@@ -6,6 +6,12 @@ All notable changes to this project are documented here, following [Keep a Chang
 
 ### [Unreleased]
 
+**Added**
+
+- **VBA silent-failure detection**: `cst_execute_vba` now snapshots the CST Messages Window (`Project.get_messages()`) before and after execution, diffs the new entries, and returns `messages_checked`, `new_messages`, and — when new ERROR entries appear — `warning`, so a VBA run that failed without raising is no longer invisible. `cst_get_messages` returns normalized `[TYPE] text` lines plus `error_count`. The `post_vba` hook reminder and `vba-rules.md` point at these fields first.
+- **Async parameter sweep**: `cst_parameter_sweep` configures the sweep synchronously, then runs the blocking `ParameterSweep.Start()` in a background daemon thread and returns immediately with `state: "running"` and a `job_id`; the new tool `cst_parameter_sweep_status` reports local job state (`none` / `running` / `succeeded` / `failed`, `elapsed_seconds`, `error`) without touching CST. A second sweep is rejected while one is running, and inputs are validated (finite range, `steps >= 2`, logarithmic bounds must be positive). Server now exposes 53 tools.
+- **`cst_set_frequency_range`**: validates `0 < fmin < fmax` (GHz) and returns a structured result (`success`, `fmin_ghz`, `fmax_ghz`, plus `message` / `error` / message-diff fields).
+
 **Fixed**
 
 - **Dependencies**: added `fastmcp` to `requirements.txt` — `src/server.py` imports `FastMCP` from `fastmcp`, which the `mcp` package alone does not provide.
@@ -15,14 +21,19 @@ All notable changes to this project are documented here, following [Keep a Chang
 - **Popup watchdog**: the window scan is scoped to the CST Design Environment process (`target_pid`); Enter is sent only after verifying the dialog owns the foreground window; `"Error"` removed from the auto-confirm keywords so error dialogs are never blindly dismissed.
 - **Checkpoint version manager**: checkpoint names are validated (filesystem + git ref), re-saving a name replaces its index entry, explicit files are staged with `git add -f --`, and each checkpoint is tagged `checkpoint/<name>`; git integration activates only when the project directory is itself a git repository (no implicit `git init`), rollback opens the snapshot without touching git HEAD, and `compare` / `diff` report errors instead of silent success; the version-manager cache now follows the current project directory.
 - **VBA string escaping**: user-supplied strings interpolated into VBA go through `_vba_str()` (double quotes doubled, CR/LF neutralised) to prevent VBA string breakout.
-- **Tool surface**: removed the placeholder `cst_get_s_parameters` tool (always returned "not implemented"); the server now exposes 52 tools, matching the docs.
+- **Tool surface**: removed the placeholder `cst_get_s_parameters` tool (always returned "not implemented"); the server now exposes 53 tools, matching the docs.
 - **Startup**: a missing `cst.interface` raises an actionable `ImportError` mentioning `CST_INSTALL_DIR`; the entry-point log no longer counts `dir(mcp)` attributes.
 
 **Changed**
 
 - **Hooks refactored into a protocol-neutral core + swappable I/O shell**: all reminder logic now lives in `hooks/hook_core.py` (pure functions, no stdin/stdout); the Claude Code stdin/stdout JSON protocol is isolated in `hooks/claude_code.py`; `pre_vba.py` / `post_vba.py` / `post_mutate.py` / `stop_check.py` are thin entry scripts. Supporting another client's hook protocol means adding a sibling shell module — the core and the entry scripts stay unchanged. Behaviour in Claude Code is unchanged.
+- **Tool docstrings**: `cst_run_simulation` / `start_solver` now state that the official `start_solver()` is asynchronous (poll `cst_is_solver_running`); `cst_execute_vba`, `cst_get_messages`, `cst_parameter_sweep` and `cst_parameter_sweep_status` document the new behaviour.
+- **`post_mutate` hook**: ignores `*_status` tools, so `cst_parameter_sweep_status` no longer triggers the "save now" reminder.
 
 **Docs**
+
+- `AGENTS.md`, `docs/architecture.md`: tool count 53; documented the VBA message-window diff (`messages_checked` / `new_messages` / `warning`) and the background parameter sweep with local status polling (decision 10: blocking CST calls never hold an MCP request).
+- `skills/cst-expert/references/vba-rules.md`: iron rule 4 reads `messages_checked` / `new_messages` / `warning` first, then calls `cst_get_messages` when warned or when `messages_checked=false`; "validated facts" updated for silent VBA failures.
 
 - `SECURITY.md`: replaced the `<owner>` placeholder with the real repository owner.
 - README / README_CN: dependency list includes `fastmcp`; Python range stated as 3.10–3.13 (CST 2026 library wheels end at cp313); removed the "after publishing to GitHub" marketplace note; case digests described as structured summaries.
@@ -56,6 +67,12 @@ Initial release.
 
 ### [Unreleased]
 
+**新增**
+
+- **VBA 静默失败检测**：`cst_execute_vba` 执行前后各读一次 CST 消息窗口（`Project.get_messages()`）并比对新增消息，返回 `messages_checked`、`new_messages`，出现新 ERROR 时附 `warning`——不抛异常但实际失败的 VBA 不再隐形。`cst_get_messages` 输出统一的 `[类型] 文本` 行并附 `error_count`。`post_vba` hook 提醒与 `vba-rules.md` 改为优先看这些字段。
+- **参数扫描异步化**：`cst_parameter_sweep` 同步配置扫描后把阻塞的 `ParameterSweep.Start()` 放进后台 daemon 线程，立即返回 `state: "running"` 与 `job_id`；新增工具 `cst_parameter_sweep_status` 只在本地查任务状态（`none` / `running` / `succeeded` / `failed`、`elapsed_seconds`、`error`），不碰 CST。已有扫描运行时拒绝重复启动；入参校验（有限范围、`steps >= 2`、对数扫描边界须为正）。server 现暴露 53 个工具。
+- **`cst_set_frequency_range`**：校验 `0 < fmin < fmax`（GHz），返回结构化结果（`success`、`fmin_ghz`、`fmax_ghz`，及 `message` / `error` / 消息比对字段）。
+
 **修复**
 
 - **依赖**：`requirements.txt` 补上 `fastmcp`——`src/server.py` 从 `fastmcp` 导入 `FastMCP`，只装 `mcp` 无法启动。
@@ -65,14 +82,19 @@ Initial release.
 - **弹窗 watchdog**：窗口扫描限定在 CST Design Environment 进程（`target_pid`）；发 Enter 前确认弹窗确实在前台；自动确认关键词移除 `"Error"`，错误框不再被盲按掉。
 - **checkpoint 版本管理**：校验 checkpoint 名称（文件系统 + git ref）、同名重存替换索引项、显式文件用 `git add -f --` 暂存、每个 checkpoint 打 `checkpoint/<name>` 标签；仅当工程目录本身是 git 仓库时才启用 git（不再隐式 `git init`），回滚只打开快照、不动 git HEAD，`compare` / `diff` 失败时如实报错；版本管理缓存跟随当前工程目录切换。
 - **VBA 字符串转义**：拼进 VBA 的用户字符串统一经 `_vba_str()` 处理（双引号加倍、CR/LF 替换为空格），防止 VBA 字符串逃逸。
-- **工具集**：移除占位工具 `cst_get_s_parameters`（永远返回 "not implemented"）；server 现暴露 52 个工具，与文档一致。
+- **工具集**：移除占位工具 `cst_get_s_parameters`（永远返回 "not implemented"）；server 现暴露 53 个工具，与文档一致。
 - **启动**：缺少 `cst.interface` 时抛出带 `CST_INSTALL_DIR` 指引的 `ImportError`；入口日志不再用 `dir(mcp)` 数属性。
 
 **变更**
 
 - **hooks 拆分为协议无关核心 + 可替换 I/O 壳**：提醒逻辑全部收进 `hooks/hook_core.py`（纯函数，不碰 stdin/stdout）；Claude Code 的 stdin/stdout JSON 协议隔离在 `hooks/claude_code.py`；`pre_vba.py` / `post_vba.py` / `post_mutate.py` / `stop_check.py` 变为薄入口脚本。接入其它客户端的 hook 协议只需新增一个同层壳模块，核心与入口脚本不动；Claude Code 下行为不变。
+- **工具说明**：`cst_run_simulation` / `start_solver` 明确官方 `start_solver()` 本身是异步（轮询 `cst_is_solver_running`）；`cst_execute_vba`、`cst_get_messages`、`cst_parameter_sweep`、`cst_parameter_sweep_status` 说明改为新行为。
+- **`post_mutate` hook**：忽略 `*_status` 工具，`cst_parameter_sweep_status` 不再触发「立即保存」提醒。
 
 **文档**
+
+- `AGENTS.md`、`docs/architecture.md`：工具数 53；补充 VBA 消息窗口比对（`messages_checked` / `new_messages` / `warning`）与后台参数扫描 + 本地状态轮询（决策 10：阻塞的 CST 调用不占 MCP 请求线程）。
+- `skills/cst-expert/references/vba-rules.md`：铁律四改为先看 `messages_checked` / `new_messages` / `warning`，有 warning 或 `messages_checked=false` 再调 `cst_get_messages`；「已验证事实」补充 VBA 静默失败说明。
 
 - `SECURITY.md`：`<owner>` 占位符改为真实仓库属主。
 - README / README_CN：依赖清单补 `fastmcp`；Python 版本写明 3.10–3.13（CST 2026 官方库 wheel 到 cp313）；去掉「发布到 GitHub 后可用」备注；案例摘要措辞改为结构化摘要。
