@@ -5,13 +5,13 @@
     "name": "CST-sim-agent contributors"
   },
   "description": "CST-sim-agent — electromagnetic simulation agent suite: MCP server + cst-expert skill + constraint hooks. Turns CST Studio Suite into a conversational simulation assistant.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "plugins": [
     {
       "name": "cst-sim-agent",
       "source": "./",
       "description": "CST-sim-agent — electromagnetic simulation agent suite that turns CST Studio Suite into a conversational simulation assistant. MCP server, version management, domain knowledge, and constraint hooks for CAD modeling, material setup, solver control, parameter sweeps, and post-processing.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": {
         "name": "CST-sim-agent contributors"
       },

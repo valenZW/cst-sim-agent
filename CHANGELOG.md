@@ -4,7 +4,7 @@ All notable changes to this project are documented here, following [Keep a Chang
 
 ## English Version
 
-### [Unreleased]
+### [0.2.0] - 2026-12-18
 
 **Added**
 
@@ -66,7 +66,7 @@ Initial release.
 
 ## 中文版
 
-### [Unreleased]
+### [0.2.0] - 2026-12-18
 
 **新增**
 
