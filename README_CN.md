@@ -1,10 +1,10 @@
 # CST-sim-agent
 
-**计算电磁仿真 agent**（Computational Electromagnetics Simulation Agent）
+**电磁仿真 agent 套件，把 [CST Studio Suite](https://www.3ds.com/products/simulia/cst-studio-suite) 变成可对话的仿真助手。**
 
 [English](README.md)
 
-基于 MCP 的电磁仿真 agent，把 [CST Studio Suite](https://www.3ds.com/products/simulia/cst-studio-suite) 变成可对话的仿真助手。支持任意 MCP 客户端（Claude Code、Cursor、Qoder、Codex 等）；随仓附带 Claude Code 插件清单与 hook 接线作为一种现成接入，MCP server、领域知识库与 hook 逻辑本身与客户端无关。
+支持任意 MCP 客户端（Claude Code、Cursor、Qoder、Codex 等）；随仓附带 Claude Code 插件清单与 hook 接线作为一种现成接入，MCP server、领域知识库与 hook 逻辑本身与客户端无关。
 
 **AI for Science（AI4S）正把 AI 从"会聊天"推向"能上手做科研与工程"。**
 

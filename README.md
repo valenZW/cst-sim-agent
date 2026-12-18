@@ -1,10 +1,10 @@
 # CST-sim-agent
 
-**Computational Electromagnetics Simulation Agent**
+**An electromagnetic simulation agent suite that turns [CST Studio Suite](https://www.3ds.com/products/simulia/cst-studio-suite) into a conversational simulation assistant.**
 
 [中文版](README_CN.md)
 
-An MCP-based electromagnetic simulation agent that turns [CST Studio Suite](https://www.3ds.com/products/simulia/cst-studio-suite) into a conversational simulation assistant. It works with any MCP-capable AI client (Claude Code, Cursor, Qoder, Codex, …); Claude Code plugin manifests and hook wiring are included as one ready-made host integration, while the MCP server, domain knowledge base, and hook logic stay client-neutral.
+It works with any MCP-capable AI client (Claude Code, Cursor, Qoder, Codex, …); Claude Code plugin manifests and hook wiring are included as one ready-made host integration, while the MCP server, domain knowledge base, and hook logic stay client-neutral.
 
 **AI for Science (AI4S) is pushing AI from "chatting" toward "actually doing research and engineering."**
 

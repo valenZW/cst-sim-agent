@@ -9,7 +9,7 @@
 
 ### One-liner
 
-CST-sim-agent (Computational Electromagnetics Simulation Agent) is an **MCP-based simulation agent toolkit** — FastMCP server + domain knowledge skill + constraint hooks — that turns CST Studio Suite into a conversational electromagnetic-simulation assistant via MCP + CST's COM interface. It targets **Windows** (CST COM is Windows-only) and any MCP-capable AI client; Claude Code plugin manifests and hook wiring are included as one ready-made host integration.
+CST-sim-agent is an **electromagnetic simulation agent suite** — FastMCP server + domain knowledge skill + constraint hooks — that turns CST Studio Suite into a conversational simulation assistant via MCP + CST's COM interface. It targets **Windows** (CST COM is Windows-only) and any MCP-capable AI client; Claude Code plugin manifests and hook wiring are included as one ready-made host integration.
 
 ### Repo layout
 
@@ -83,7 +83,7 @@ Changes touching real CST behavior can't be verified by CI — run a minimal liv
 
 ### 一句话
 
-CST-sim-agent（计算电磁仿真 agent）是一个 **基于 MCP 的仿真 agent 工具集**——FastMCP server + 领域知识 skill + 约束 hooks——通过 MCP 与 CST 的 COM 接口，把 CST Studio Suite 变成可对话的电磁仿真助手。它面向 **Windows**（CST COM 只在 Windows）和任意支持 MCP 的 AI 客户端；随仓附带的 Claude Code 插件清单与 hook 接线只是其中一种现成接入方式。
+CST-sim-agent 是一个**电磁仿真 agent 套件**——FastMCP server + 领域知识 skill + 约束 hooks——通过 MCP 与 CST 的 COM 接口，把 CST Studio Suite 变成可对话的仿真助手。它面向 **Windows**（CST COM 只在 Windows）和任意支持 MCP 的 AI 客户端；随仓附带的 Claude Code 插件清单与 hook 接线只是其中一种现成接入方式。
 
 ### 仓库结构
 

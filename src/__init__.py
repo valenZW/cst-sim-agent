@@ -1,1 +1,1 @@
-# CST-sim-agent — computational electromagnetics simulation agent (agent-driven CST automation)
+# CST-sim-agent — electromagnetic simulation agent suite (agent-driven CST automation)
