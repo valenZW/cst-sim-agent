@@ -1,5 +1,5 @@
 {
-  "description": "cst-sim-agent 约束机制化：按需注入铁律（仅调用 cst_* 工具时触发——PreToolUse 写VBA前 / PostToolUse VBA后+建模后 / Stop 涉CST收尾沉淀）",
+  "description": "CST-sim-agent 约束机制化：按需注入铁律（仅调用 cst_* 工具时触发——PreToolUse 写VBA前 / PostToolUse VBA后+建模后 / Stop 涉CST收尾沉淀）",
   "hooks": {
     "PreToolUse": [
       {

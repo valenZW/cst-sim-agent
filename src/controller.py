@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-CST Controller — cst-sim-agent 统一控制器。
+CST Controller — CST-sim-agent 统一控制器。
 
 【文件思路】
 - 本文件是 MCP server 与 CST 之间的「门面层」(Facade)：对 server.py 暴露少量
@@ -208,7 +208,7 @@ class CSTController:
     # ------------------------------------------------------------------
 
     def get_project_state(self) -> Dict[str, Any]:
-        """Return structured summary of current project for Claude."""
+        """Return structured summary of current project for the agent."""
         if not self.connection:
             return {"connected": False, "has_project": False}
         return self.connection.get_project_state()

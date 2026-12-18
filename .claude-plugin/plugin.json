@@ -1,10 +1,10 @@
 {
   "name": "cst-sim-agent",
   "version": "0.1.0",
-  "description": "CST Studio Suite simulation automation — MCP server, version management, and domain knowledge for CAD modeling, material setup, solver control, and post-processing.",
+  "description": "CST-sim-agent — computational electromagnetics simulation agent for CST Studio Suite. MCP server, version management, domain knowledge, and constraint hooks for CAD modeling, material setup, solver control, parameter sweeps, and post-processing.",
   "license": "Apache-2.0",
   "author": {
-    "name": "cst-sim-agent contributors"
+    "name": "CST-sim-agent contributors"
   },
   "keywords": [
     "cst",

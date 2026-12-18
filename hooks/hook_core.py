@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protocol-neutral core of the cst-sim-agent hooks.
+"""Protocol-neutral core of the CST-sim-agent hooks.
 
 Pure functions: event arguments in, reminder text out — no stdin/stdout and
 no client-specific JSON. The client wire format lives in a shell module
@@ -112,7 +112,7 @@ _TAIL_BYTES = 200_000
 
 # 涉 CST 判据：cst_* 工具调用/命名、插件名、CST 软件全称。
 # 刻意不用裸 "CST"——它会误命中时区缩写等无关文本，导致无关会话也被提醒。
-_CST_MARKERS = ("cst_", "cst-sim-agent", "CST Studio Suite")
+_CST_MARKERS = ("cst_", "cst-sim-agent", "CST-sim-agent", "CST Studio Suite")
 
 
 def _transcript_mentions_cst(transcript_path: str) -> bool:

@@ -1,14 +1,16 @@
-# cst-sim-agent
+# CST-sim-agent
+
+**计算电磁仿真 agent**（Computational Electromagnetics Simulation Agent）
 
 [English](README.md)
 
-Claude Code 插件：通过 MCP 把 [CST Studio Suite](https://www.3ds.com/products/simulia/cst-studio-suite) 变成可对话的电磁仿真助手。
+基于 MCP 的电磁仿真 agent，把 [CST Studio Suite](https://www.3ds.com/products/simulia/cst-studio-suite) 变成可对话的仿真助手。支持任意 MCP 客户端（Claude Code、Cursor、Qoder、Codex 等）；随仓附带 Claude Code 插件清单与 hook 接线作为一种现成接入，MCP server、领域知识库与 hook 逻辑本身与客户端无关。
 
 **AI for Science（AI4S）正把 AI 从"会聊天"推向"能上手做科研与工程"。**
 
 对电磁仿真而言，一个真实的堵点是：agent 要操作 CST 这类专业软件，却无法和软件丝滑通信，即便连接成功，连正确的 VBA 方法名或者适配 CST 的 Python 写法都不知道——通用大模型没学过如何操作 CST，裸写代码会编造幽灵方法，一个 `(10091)` 报错就浪费几小时。
 
-cst-sim-agent 用三层设计解决：**MCP 工具集**让自然语言驱动建模 → 赋材料 → 设端口 → 求解 → 读结果；**内嵌领域知识库**（8 域 VBA 语法库、158 官方案例、避坑清单）让 agent 查库即用，跨应用域切换时不必像人类工程师那样重读技术文档、重学接口设置、甚至重学物理理论；**约束 hooks** 写 VBA 前查库、执行后查消息窗口，防幻觉与静默失败。在端到端验证实践中，这套机制 **2 天完成了接近 20 个多方法仿真工程**（建模、方法切换、参数化对比），同样的产出走纯手动流程需要数周。更关键的是，这套机制**随着你的使用而自进化**——每次仿真踩过的坑、验证过的经验，会在收尾时引导沉淀回知识库，形成「用 → 沉淀 → 复用」的闭环，越用越懂，同类任务越跑越顺。
+CST-sim-agent 用三层设计解决：**MCP 工具集**让自然语言驱动建模 → 赋材料 → 设端口 → 求解 → 读结果；**内嵌领域知识库**（8 域 VBA 语法库、158 官方案例、避坑清单）让 agent 查库即用，跨应用域切换时不必像人类工程师那样重读技术文档、重学接口设置、甚至重学物理理论；**约束 hooks** 写 VBA 前查库、执行后查消息窗口，防幻觉与静默失败。在端到端验证实践中，这套机制 **2 天完成了接近 20 个多方法仿真工程**（建模、方法切换、参数化对比），同样的产出走纯手动流程需要数周。更关键的是，这套机制**随着你的使用而自进化**——每次仿真踩过的坑、验证过的经验，会在收尾时引导沉淀回知识库，形成「用 → 沉淀 → 复用」的闭环，越用越懂，同类任务越跑越顺。
 
 **我们的愿景**，是让 AI for Science 真正落到工程师与科研人员的仿真台上——不是取代工程师，而是扩展人类通过物理仿真进行科学研究的边界：把重复性、机械性的操作与跨域学习交给 agent，把人类留在电磁设计与物理判断上，解放人类工程师。
 
@@ -27,7 +29,7 @@ cst-sim-agent 用三层设计解决：**MCP 工具集**让自然语言驱动建�
 
 ## 成熟度与验证
 
-本插件源自若干 CST 自动化工程实践，经多轮内部迭代与独立盲测验收后首次公开。已通过验收的覆盖：安装与 hooks、连接真实 CST、官方贴片天线教程案例端到端、知识库与残留审查；尚未充分覆盖的：多版本 CST 兼容、更复杂模型与更多工具组合——这需要社区开发者一同验证。
+本项目源自若干 CST 自动化工程实践，经多轮内部迭代与独立盲测验收后首次公开。已通过验收的覆盖：安装与 hooks、连接真实 CST、官方贴片天线教程案例端到端、知识库与残留审查；尚未充分覆盖的：多版本 CST 兼容、更复杂模型与更多工具组合——这需要社区开发者一同验证。
 
 端到端官方案例（圆贴片天线，2–3 GHz）跑通：S11 谐振 **2.40 GHz**，与 CST 官方教程参考值（≈2.4 GHz）一致。详见 [验证报告](docs/verification-report.md)。演示视频，见bilibili链接：https://www.bilibili.com/video/BV1CC896qEAt/
 
@@ -48,6 +50,26 @@ CST 官方 Python 库路径解析（`src/controller.py`、`src/connection.py`）
 
 ## 安装
 
+### 任意 MCP 客户端（推荐）
+
+在客户端的 MCP 配置中把 `src/server.py` 注册为 stdio MCP server，例如：
+
+```json
+{
+  "mcpServers": {
+    "cst-sim": {
+      "command": "py",
+      "args": ["-3", "/path/to/CST-sim-agent/src/server.py"],
+      "env": { "CST_INSTALL_DIR": "C:\\Program Files\\CST Studio Suite 2026" }
+    }
+  }
+}
+```
+
+`py -3` 走 Windows Python launcher；脚本路径与 `CST_INSTALL_DIR` 按本机实际位置调整（server 日志走 stderr，stdout 只走 MCP JSON-RPC）。注册后对话中即可直接调用 `cst_*` 工具。随仓的 skill（`skills/cst-expert/`）是纯 markdown，任何客户端都可以作为项目知识/指令加载；`hooks/` 的约束 hook 按 Claude Code 的 hook 协议接线（见下），其它客户端可通过一个薄的 I/O 壳复用协议无关的 `hooks/hook_core.py`。
+
+### Claude Code（插件封装）
+
 ```bash
 # 方式一：从 GitHub marketplace 安装
 claude plugin marketplace add https://github.com/valenZW/cst-sim-agent
@@ -60,11 +82,11 @@ claude plugin install cst-sim-agent@cst-sim-agent
 
 安装后重启 Claude Code，用 `/plugins` 确认插件已加载；对话中可直接调用 `cst_*` 工具。
 
-> 插件根自带 `.claude-plugin/marketplace.json`，本身就是一个 marketplace（source=./）。`directory` 型 marketplace 原地加载不复制。
+> 仓库根自带 `.claude-plugin/marketplace.json`，本身就是一个 marketplace（source=./）。`directory` 型 marketplace 原地加载不复制。`CST-sim-agent` 是项目展示名；技术标识（GitHub 仓库名、插件 / marketplace 的 `name`、`cst-sim` MCP server key）保持小写 kebab-case `cst-sim-agent` / `cst-sim`。
 
 ## Hook 机制（按需注入）
 
-插件在 `hooks/` 声明 4 个 hook，仅当会话中调用 `cst_*` 工具时才触发提醒：
+仓库内置 4 个约束 hook，按 Claude Code 的 hook 协议在 `hooks/hooks.json` 声明（提醒逻辑在协议无关的 `hooks/hook_core.py`），仅当会话中调用 `cst_*` 工具时才触发提醒：
 
 | Hook | 触发点 | 提醒内容 |
 |------|--------|---------|
@@ -77,17 +99,17 @@ claude plugin install cst-sim-agent@cst-sim-agent
 
 ## 自进化：越用越懂
 
-插件内嵌知识库既是初始知识，也是积累容器：
+内置知识库既是初始知识，也是积累容器：
 
 - **用**：agent 在每次仿真中执行建模、求解、结果分析；
 - **沉淀**：会话收尾时 `stop_check` hook 强制提醒，把本次踩过的坑、验证过的结论写入 `references/`（避坑清单、VBA 语法库、经验手册）；
 - **复用**：下次遇到同类问题，`pre_vba` / `post_vba` hook 引导先查库命中，不再重复踩坑。
 
-形成「用 → 沉淀 → 复用」的自进化闭环——插件随使用不断积累领域经验，同类任务越跑越顺。知识库由你掌控（`skills/cst-expert/references/`），沉淀什么、保留什么，都由你决定。
+形成「用 → 沉淀 → 复用」的自进化闭环——知识库随使用不断积累领域经验，同类任务越跑越顺。知识库由你掌控（`skills/cst-expert/references/`），沉淀什么、保留什么，都由你决定。
 
 ## Skill 知识库
 
-`skills/cst-expert/references/` 随插件内嵌：
+`skills/cst-expert/references/` 随仓内嵌：
 
 - `vba-rules.md` — 四条铁律、代码注释规范、MCP 排障
 - `official-docs.md` — 官方文档地图与查询技术
@@ -99,8 +121,8 @@ claude plugin install cst-sim-agent@cst-sim-agent
 ## 目录结构
 
 ```
-cst-sim-agent/
-├── .claude-plugin/plugin.json   # 插件清单
+CST-sim-agent/
+├── .claude-plugin/plugin.json   # Claude Code 插件清单
 ├── .mcp.json                    # MCP server 定义（cst-sim）
 ├── src/                         # MCP server 实现
 │   ├── server.py                # 工具注册（FastMCP）
@@ -110,14 +132,14 @@ cst-sim-agent/
 │   ├── popup_utils.py           # 弹窗检测/关闭
 │   ├── popup_watchdog.py        # 弹窗看门狗
 │   └── version_manager.py       # checkpoint 版本管理
-├── hooks/                       # 约束机制化 hooks
+├── hooks/                       # 约束机制化 hooks（hook_core.py + Claude Code I/O 壳）
 ├── skills/cst-expert/           # 领域知识 skill
 └── requirements.txt
 ```
 
 ## 常见问题
 
-- **`cst_connect` 失败 / 工具不出现**：先看 Claude CLI 的 MCP 日志（`%LOCALAPPDATA%\claude-cli-nodejs\Cache\<工作目录编码>\mcp-logs-*.jsonl` 中的 `Server stderr`），不要猜。
+- **`cst_connect` 失败 / 工具不出现**：先看所用 MCP 客户端的 server stderr 日志（Claude Code 下为 `%LOCALAPPDATA%\claude-cli-nodejs\Cache\<工作目录编码>\mcp-logs-*.jsonl` 中的 `Server stderr`），不要猜。
 - **工具报找不到 CST**：确认 `CST_INSTALL_DIR` 已设置，或 CST 安装在标准位置。
 - **`.cst` 打不开**：`.cst` 是 CST 私有 DE-ZIP 容器，Python `zipfile` 打不开，用 `src/dezip.py`。
 - **SBR 结果全零**：先查几何材料——STEP 导入的几何默认材料对散射透明，须先赋 PEC/介质。

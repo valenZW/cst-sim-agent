@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# 【文件思路】cst-sim-agent 约束机制化 hook —— Claude Code I/O 壳
+# 【文件思路】CST-sim-agent 约束机制化 hook —— Claude Code I/O 壳
 # 定位：唯一懂 Claude Code hook 协议的文件。stdin = 事件 JSON（tool_name /
 #   tool_input / transcript_path / stop_hook_active），stdout = JSON
 #   {systemMessage, hookSpecificOutput: {hookEventName, additionalContext}}。
@@ -8,7 +8,7 @@
 # 换客户端：新增一个同层壳模块（如 <client>.py 暴露 run(event)），把该客户端
 #   的事件字段映射到 hook_core 的函数，再按该客户端的 schema 输出文本；
 #   hook_core.py 与入口脚本无需改动。
-"""Claude Code I/O shell for the cst-sim-agent hooks."""
+"""Claude Code I/O shell for the CST-sim-agent hooks."""
 
 import json
 import sys

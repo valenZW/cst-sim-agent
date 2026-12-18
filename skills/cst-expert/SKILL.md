@@ -29,7 +29,7 @@ description: This skill should be used for any CST Studio Suite simulation task 
 | 🔴 兜底查文档 | 语法库查不到 → 查 CST 官方文档（Online Help），禁止凭记忆盲试 |
 | ⚠️ MCP 不可用排障 | 先读 stderr jsonl 日志，不猜；勿用 cache 目录作判据 |
 
-> **机制化**：以上铁律已由插件 hooks **按需注入**——仅当调用 `cst_*` 工具时触发：写 VBA 前（`pre_vba`，`additionalContext` + `systemMessage` 双通道注入）、VBA 后（`post_vba`，含下次写前查库）、关键操作后（`post_mutate`）、涉 CST 会话收尾（`stop_check`，读 transcript 判断），见插件 `hooks/` 目录。**不调用 cst-sim-agent 不注入**；hook 只提醒不阻断；铁律的详细理由与扩展规则仍以 references 为准。
+> **机制化**：以上铁律已由插件 hooks **按需注入**——仅当调用 `cst_*` 工具时触发：写 VBA 前（`pre_vba`，`additionalContext` + `systemMessage` 双通道注入）、VBA 后（`post_vba`，含下次写前查库）、关键操作后（`post_mutate`）、涉 CST 会话收尾（`stop_check`，读 transcript 判断），见插件 `hooks/` 目录。**不调用 cst_* 工具不注入**；hook 只提醒不阻断；铁律的详细理由与扩展规则仍以 references 为准。
 
 ## 任务收尾流程（每次仿真后强制执行）
 

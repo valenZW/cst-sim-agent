@@ -1,11 +1,12 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 r"""
-cst-sim-agent MCP Server — stdio transport for Claude Code.
+CST-sim-agent MCP Server — stdio transport for MCP-capable AI clients (e.g. Claude Code).
 
 【文件思路】
 - 本文件是 MCP 协议入口：用 FastMCP 把 CST 能力暴露成 53 个 MCP 工具，供
-  Claude Code 调用。每个工具都是对 controller.py（CSTController）的薄封装。
+  任意 MCP 客户端（Claude Code、Cursor、Qoder 等）调用。每个工具都是对
+  controller.py（CSTController）的薄封装。
 - 调用链：MCP tool → ctl（全局单例 CSTController）→ CSTConnection → 官方
   cst.interface（2026）→ CST COM。
 - 单实例约定：ctl 是模块级全局单例，整个 server 生命周期只持有一个 CST 连接，
@@ -19,7 +20,7 @@ cst-sim-agent MCP Server — stdio transport for Claude Code.
   Simulation type undefined）；get_materials 的 epsilon 是三元组（各向异性）。
 - 8 类型工程通用版：cst_create_project 支持
   mws/pcbs/ems/ps/cs/ds/mps/fd3d 全类型新建 + cst_list_project_types 查询。
-  分工：Claude 按任务性质判断 project_type 传参，工具只执行不猜。
+  分工：agent 按任务性质判断 project_type 传参，工具只执行不猜。
 
 Usage (registered automatically by plugin.json):
     py -3 src/server.py
@@ -85,7 +86,7 @@ logging.basicConfig(
 logger = logging.getLogger("cst-server")
 
 # -- globals -------------------------------------------------------------------
-mcp = FastMCP("cst-sim-agent")
+mcp = FastMCP("CST-sim-agent")
 # 全局单例：整个 server 生命周期只持有一个 CSTController（内含一个 CST 连接）。
 # 所有工具操作都经它透传，确保「单实例持续操作」，不因并发调用而堆叠实例。
 ctl = CSTController()
@@ -172,8 +173,8 @@ def cst_save_project(project_path: str = "") -> Dict[str, Any]:
 
 
 # 支持的工程类型 → 中文用途说明
-# 对应官方 DesignEnvironment.new_<type>()，判断类型是 Claude 的职责：按任务
-# 性质决定 project_type 传参，工具只执行不猜。
+# 对应官方 DesignEnvironment.new_<type>()，判断类型是调用方（agent/用户）的职责：
+# 按性质决定 project_type 传参，工具只执行不猜。
 _PROJECT_TYPES = {
     "mws": "微波工作室 Microwave Studio（3D 电磁/天线/RCS 通用）",
     "pcbs": "印制电路板工作室 PCB Studio（电路板设计）",
@@ -197,7 +198,7 @@ def cst_create_project(project_type: str = "mws") -> Dict[str, Any]:
     工程层显式新建（两层分离，BP-028）。
 
     8 类型通用版：project_type 决定新建哪种 CST 工程。
-    判断工程类型是调用方（Claude/用户）的职责——按任务性质传参，工具只执行
+    判断工程类型是调用方（agent/用户）的职责——按任务性质传参，工具只执行
     不猜。查合法类型用 cst_list_project_types()。
 
     Args:
@@ -1492,7 +1493,7 @@ def cst_recent_history(max_count: int = 10) -> Dict[str, Any]:
 # =============================================================================
 
 if __name__ == "__main__":
-    logger.info("Starting cst-sim-agent MCP Server (stdio)")
+    logger.info("Starting CST-sim-agent MCP Server (stdio)")
     logger.info("API 层: 官方 cst.interface (2026)")
     logger.info(f"Ready — Python={sys.executable}, API=官方 cst.interface")
     mcp.run()

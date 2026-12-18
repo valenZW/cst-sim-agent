@@ -4,7 +4,7 @@
 
 ### Supported versions
 
-The latest released version of cst-sim-agent (see [Releases](https://github.com/valenZW/cst-sim-agent/releases)).
+The latest released version of CST-sim-agent (see [Releases](https://github.com/valenZW/cst-sim-agent/releases)).
 
 ### Reporting a vulnerability
 
@@ -20,7 +20,7 @@ The latest released version of cst-sim-agent (see [Releases](https://github.com/
 
 ### Usage notes
 
-The plugin connects to and automates a **local** CST instance via COM; use it only on machines you control. Do not enable the plugin in uncontrolled or shared environments. The knowledge base and hooks run locally and send no data to any external service.
+The server connects to and automates a **local** CST instance via COM; use it only on machines you control. Do not run it in uncontrolled or shared environments. The knowledge base and hooks run locally and send no data to any external service.
 
 ---
 
@@ -28,7 +28,7 @@ The plugin connects to and automates a **local** CST instance via COM; use it on
 
 ### 支持范围
 
-当前支持 cst-sim-agent 的最新发布版本（见 [Releases](https://github.com/valenZW/cst-sim-agent/releases)）。
+当前支持 CST-sim-agent 的最新发布版本（见 [Releases](https://github.com/valenZW/cst-sim-agent/releases)）。
 
 ### 报告漏洞
 
@@ -44,4 +44,4 @@ The plugin connects to and automates a **local** CST instance via COM; use it on
 
 ### 使用须知
 
-插件通过 COM 连接并自动化**本机**的 CST 实例，仅在你有权控制的机器上运行。请勿在不受控或共享环境中启用该插件；知识库与 hooks 均为本机执行，不向外部服务发送任何数据。
+本工具通过 COM 连接并自动化**本机**的 CST 实例，仅在你有权控制的机器上运行。请勿在不受控或共享环境中运行；知识库与 hooks 均为本机执行，不向外部服务发送任何数据。

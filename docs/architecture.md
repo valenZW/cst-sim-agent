@@ -1,4 +1,4 @@
-# cst-sim-agent Architecture / cst-sim-agent 架构
+# CST-sim-agent Architecture / CST-sim-agent 架构
 
 > This document describes the plugin's code organization and key design decisions, for contributors and maintainers. For a structural overview, see README "Directory structure"; this document focuses on "how the parts cooperate" and "why it is designed this way".
 > 本文档描述插件的代码组织与关键设计决策，面向贡献者与维护者。结构概览见 README「目录结构」；本文档聚焦「各部分如何协作」与「为什么这样设计」。
@@ -12,7 +12,7 @@
 A single-direction call chain with three clearly separated layers:
 
 ```
-Claude Code
+MCP-capable AI client (e.g. Claude Code)
    │  MCP (stdio JSON-RPC)
    ▼
 src/server.py        — MCP protocol entry: FastMCP registers 53 tools, each a thin wrapper
@@ -29,7 +29,7 @@ Official cst.interface (2026 Python lib) → CST COM → CST Studio Suite
 
 | Module | Responsibility |
 |--------|----------------|
-| `server.py` | MCP entry. `FastMCP("cst-sim-agent")` + module-level singleton `ctl`; 53 `@mcp.tool` functions are all thin wrappers over the controller; static interception before `cst_execute_vba` (see decision 4); stdio transport (stdout = JSON-RPC, logs = stderr). |
+| `server.py` | MCP entry. `FastMCP("CST-sim-agent")` + module-level singleton `ctl`; 53 `@mcp.tool` functions are all thin wrappers over the controller; static interception before `cst_execute_vba` (see decision 4); stdio transport (stdout = JSON-RPC, logs = stderr). |
 | `controller.py` | Facade. Aggregates one `CSTConnection`, exposes connect / disconnect / open / save / execute_vba (diffs the CST Messages Window around each call to catch silent failures) / solver / parameter / geometry-material query / SBR / parameter sweep (blocking `Start()` runs in a background daemon thread, polled locally via `parameter_sweep_status`). |
 | `connection.py` | Lifecycle. Resolves the official library path before importing `cst.interface` (`CST_INSTALL_DIR` first + auto-detect common install locations) and raises an actionable `ImportError` when the library is missing. Connect (`connect_to_any_or_new`, reuse first), open/close projects (reuse the existing DE by default), disconnect (project triage → close DE → poll to verify process exit, **check only, never kill**); 8-project-type whitelist. |
 | `version_manager.py` | Three-layer versioning: operation log (JSONL) → named snapshots (`checkpoints/index.json`) → optional git integration. Git activates only when the project directory itself is a git repository (no implicit `git init`): each checkpoint is committed and tagged `checkpoint/<name>`; rollback opens the snapshot and never touches git HEAD. |
@@ -49,7 +49,7 @@ Using `cst_execute_vba(...)` (the most typical fallback channel):
 ③ ctl.execute_vba(): validates connection + gets model3d + snapshots Project.get_messages()
 ④ run_with_popup_watchdog(model.add_to_history("vba bridge", code), target_pid=<CST DE pid>)
      — add_to_history writes history (replayable), not a direct macro-engine call; popups during execution are auto-Entered by the watchdog (windows of the CST process only, foreground verified before sending keys)
-⑤ re-reads Project.get_messages(), diffs against the snapshot → {"success", "message", "messages_checked", "new_messages", ["warning"]} → MCP → Claude
+⑤ re-reads Project.get_messages(), diffs against the snapshot → {"success", "message", "messages_checked", "new_messages", ["warning"]} → MCP → Agent
      — new ERROR entries set "warning" (the VBA may have failed without raising); messages_checked=false means the diff was unavailable and the caller should read cst_get_messages
 ```
 
@@ -94,10 +94,10 @@ Geometry/solver tools take the same chain; only the thin `server.py` wrapper cha
 ### 5. External relationships (data-flow view)
 
 ```
-Claude Code (plugin sandbox)
+MCP-capable client (e.g. Claude Code plugin sandbox)
   ├─ MCP stdio → src/server.py (launched by `py -3` on plugin start)
   ├─ hooks     → hooks/*.py (events: PreToolUse / PostToolUse / Stop; remind only)
-  └─ skill     → skills/cst-expert/ (knowledge base: read on demand by Claude)
+  └─ skill     → skills/cst-expert/ (knowledge base: read on demand by the agent)
 CST Studio Suite (separate process, connected via COM)
 ```
 
@@ -165,7 +165,7 @@ Claude Code's long context + prompt caching + on-demand Read already covers most
 整体是一条单向调用链，三层明确分离：
 
 ```
-Claude Code
+MCP 客户端（如 Claude Code）
    │  MCP（stdio JSON-RPC）
    ▼
 src/server.py        —— MCP 协议入口：FastMCP 注册 53 个工具，每个是薄封装
@@ -182,7 +182,7 @@ src/connection.py    —— CSTConnection（最底层通道）：CST 进程与�
 
 | 模块 | 职责 |
 |------|------|
-| `server.py` | MCP 入口。`FastMCP("cst-sim-agent")` + 全局单例 `ctl`；53 个 `@mcp.tool` 全是对 controller 的薄封装；`cst_execute_vba` 前做静态拦截（见决策 4）；stdio 传输（stdout 走 JSON-RPC，日志走 stderr） |
+| `server.py` | MCP 入口。`FastMCP("CST-sim-agent")` + 全局单例 `ctl`；53 个 `@mcp.tool` 全是对 controller 的薄封装；`cst_execute_vba` 前做静态拦截（见决策 4）；stdio 传输（stdout 走 JSON-RPC，日志走 stderr） |
 | `controller.py` | 门面层。聚合一个 `CSTConnection`，暴露 connect / disconnect / open / save / execute_vba（执行前后比对 CST 消息窗口，捕获静默失败）/ 求解器 / 参数 / 几何材料查询 / SBR / 参数扫描（阻塞的 `Start()` 放后台 daemon 线程，`parameter_sweep_status` 本地轮询）等统一方法 |
 | `connection.py` | 生命周期层。在 `import cst.interface` 之前解析官方库路径（`CST_INSTALL_DIR` 优先 + 自动探测常见安装位置），库缺失时抛出带指引的 `ImportError`。连接（`connect_to_any_or_new` 复用优先）、打开/关闭工程（默认复用已有 DE）、断开（工程分流处置 → 关 DE → 轮询验证进程退出，**只查不杀**）；8 种工程类型白名单 |
 | `version_manager.py` | 版本管理三层：操作日志（JSONL）→ 命名快照（checkpoints/index.json）→ 可选 git 集成。仅当工程目录本身是 git 仓库时才启用 git（不隐式 `git init`）：每个 checkpoint 提交并打 `checkpoint/<name>` 标签；回滚只打开快照，不动 git HEAD |
@@ -202,7 +202,7 @@ hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
 ③ ctl.execute_vba()：校验连接 + 取 model3d + 快照 Project.get_messages()
 ④ run_with_popup_watchdog(model.add_to_history("vba bridge", code), target_pid=<CST DE pid>)
      —— add_to_history 是写历史（可回放），非直调宏引擎；执行期间弹窗由 watchdog 自动 Enter（只处理 CST 进程的窗口，发键前校验前台）
-⑤ 再读一次 Project.get_messages()，与快照比对 → {"success", "message", "messages_checked", "new_messages", ["warning"]} → MCP → Claude
+⑤ 再读一次 Project.get_messages()，与快照比对 → {"success", "message", "messages_checked", "new_messages", ["warning"]} → MCP → Agent
      —— 新增 ERROR 会附 "warning"（VBA 可能未抛异常却已失败）；messages_checked=false 表示比对不可用，调用方应自行调 cst_get_messages
 ```
 
@@ -247,10 +247,10 @@ hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
 ### 五、外部关系（数据流视角）
 
 ```
-Claude Code（插件沙箱）
+MCP 客户端（如 Claude Code 插件沙箱）
   ├─ MCP stdio → src/server.py（插件启动时 `py -3` 拉起）
   ├─ hooks     → hooks/*.py（事件触发：PreToolUse / PostToolUse / Stop，只提醒）
-  └─ skill     → skills/cst-expert/（知识库：Claude 按需 Read）
+  └─ skill     → skills/cst-expert/（知识库：agent 按需 Read）
 CST Studio Suite（独立进程，通过 COM 连接）
 ```
 

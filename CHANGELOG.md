@@ -29,6 +29,7 @@ All notable changes to this project are documented here, following [Keep a Chang
 - **Hooks refactored into a protocol-neutral core + swappable I/O shell**: all reminder logic now lives in `hooks/hook_core.py` (pure functions, no stdin/stdout); the Claude Code stdin/stdout JSON protocol is isolated in `hooks/claude_code.py`; `pre_vba.py` / `post_vba.py` / `post_mutate.py` / `stop_check.py` are thin entry scripts. Supporting another client's hook protocol means adding a sibling shell module — the core and the entry scripts stay unchanged. Behaviour in Claude Code is unchanged.
 - **Tool docstrings**: `cst_run_simulation` / `start_solver` now state that the official `start_solver()` is asynchronous (poll `cst_is_solver_running`); `cst_execute_vba`, `cst_get_messages`, `cst_parameter_sweep` and `cst_parameter_sweep_status` document the new behaviour.
 - **`post_mutate` hook**: ignores `*_status` tools, so `cst_parameter_sweep_status` no longer triggers the "save now" reminder.
+- **Rebranding & host-neutral positioning**: the project display name is now **CST-sim-agent** (Computational Electromagnetics Simulation Agent). README / manifest descriptions / AGENTS.md / architecture diagrams present it as an MCP-based agent toolkit usable from any MCP-capable AI client; Claude Code plugin manifests and hook wiring are documented as one ready-made host integration. Technical ids (GitHub repo slug, plugin/marketplace `name`, `cst-sim` MCP server key) stay lowercase `cst-sim-agent` / `cst-sim`; the FastMCP server display name is now `CST-sim-agent`, and the `stop_check` transcript markers also match `CST-sim-agent`.
 
 **Docs**
 
@@ -90,6 +91,7 @@ Initial release.
 - **hooks 拆分为协议无关核心 + 可替换 I/O 壳**：提醒逻辑全部收进 `hooks/hook_core.py`（纯函数，不碰 stdin/stdout）；Claude Code 的 stdin/stdout JSON 协议隔离在 `hooks/claude_code.py`；`pre_vba.py` / `post_vba.py` / `post_mutate.py` / `stop_check.py` 变为薄入口脚本。接入其它客户端的 hook 协议只需新增一个同层壳模块，核心与入口脚本不动；Claude Code 下行为不变。
 - **工具说明**：`cst_run_simulation` / `start_solver` 明确官方 `start_solver()` 本身是异步（轮询 `cst_is_solver_running`）；`cst_execute_vba`、`cst_get_messages`、`cst_parameter_sweep`、`cst_parameter_sweep_status` 说明改为新行为。
 - **`post_mutate` hook**：忽略 `*_status` 工具，`cst_parameter_sweep_status` 不再触发「立即保存」提醒。
+- **更名与宿主中立定位**：项目展示名改为 **CST-sim-agent**（计算电磁仿真 agent）。README / 清单简介 / AGENTS.md / 架构图改为「基于 MCP 的 agent 工具集，可用于任意支持 MCP 的 AI 客户端」；Claude Code 插件清单与 hook 接线作为其中一种现成接入方式说明。技术标识（GitHub 仓库名、插件 / marketplace 的 `name`、`cst-sim` MCP server key）保持小写 `cst-sim-agent` / `cst-sim`；FastMCP server 展示名改为 `CST-sim-agent`，`stop_check` 的 transcript 判据也匹配 `CST-sim-agent`。
 
 **文档**
 

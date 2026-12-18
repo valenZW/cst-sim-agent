@@ -1,7 +1,7 @@
 # Contributing Guide / 贡献指南
 
-> Welcome to development and validation of cst-sim-agent. This guide explains how to report issues, submit code, and test changes.
-> 欢迎参与 cst-sim-agent 的开发与验证。本指南说明如何报告问题、提交代码与测试改动。
+> Welcome to development and validation of CST-sim-agent. This guide explains how to report issues, submit code, and test changes.
+> 欢迎参与 CST-sim-agent 的开发与验证。本指南说明如何报告问题、提交代码与测试改动。
 
 ---
 

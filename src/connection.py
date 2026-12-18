@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-CST Connection Management — cst-sim-agent 连接管理层。
+CST Connection Management — CST-sim-agent 连接管理层。
 
 【文件思路】
 - 本文件负责 CST 进程的生命周期：连接（connect）、打开/关闭项目、断开
@@ -126,7 +126,7 @@ class CSTConnection:
 
         工程类型：new_project=True 时按 project_type
         新建对应模块的空白工程（new_mws / new_pcbs / new_ps / ...），白名单
-        PROJECT_TYPES 校验。判断工程类型是调用方（Claude/用户）的职责——按
+        PROJECT_TYPES 校验。判断工程类型是调用方（agent/用户）的职责——按
         任务性质传参，工具只执行不猜。
 
         Args:
@@ -218,7 +218,7 @@ class CSTConnection:
     # ------------------------------------------------------------------
 
     def get_project_state(self) -> Dict[str, Any]:
-        """Return a summary of the current project state for Claude to consume.
+        """Return a summary of the current project state for the agent to consume.
 
         This is the key enabler for 'resume from where I left off'.
 

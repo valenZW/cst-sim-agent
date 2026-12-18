@@ -1,4 +1,4 @@
-# cst-sim-agent dependencies
+# CST-sim-agent dependencies
 
 # Core — MCP server framework (src/server.py imports FastMCP from fastmcp;
 # the `mcp` package does not ship a compatible top-level `fastmcp` module)
