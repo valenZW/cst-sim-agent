@@ -6,6 +6,8 @@
 
 It works with any MCP-capable AI client (Claude Code, Cursor, Qoder, Codex, …); Claude Code plugin manifests and hook wiring are included as one ready-made host integration, while the MCP server, domain knowledge base, and hook logic stay client-neutral.
 
+**With physical correctness preserved, simulation efficiency is 10× higher than the baseline.**
+
 **AI for Science (AI4S) is pushing AI from "chatting" toward "actually doing research and engineering."**
 
 For electromagnetic simulation, a real bottleneck is this: an agent needs to operate professional software like CST, yet cannot communicate with it smoothly — even after a successful connection, it doesn't know the correct VBA method names or the CST-adapted Python idioms. General-purpose LLMs were never trained on how to operate CST; writing raw code produces invented phantom methods, and a single `(10091)` error can waste hours.
