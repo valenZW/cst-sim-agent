@@ -15,7 +15,7 @@
 
 ### Reporting issues
 
-- **Bug**: describe reproduction steps, expected/actual behavior, CST and Python versions; attach the MCP log (`Server stderr` inside `%LOCALAPPDATA%\claude-cli-nodejs\Cache\<workdir-encoded>\mcp-logs-*.jsonl`) and the output of `cst_get_messages`.
+- **Bug**: describe reproduction steps, expected/actual behavior, CST and Python versions; attach your MCP client's server log (in Claude Code: `Server stderr` inside `%LOCALAPPDATA%\claude-cli-nodejs\Cache\<workdir-encoded>\mcp-logs-*.jsonl`) and the output of `cst_get_messages`.
 - **Feature request**: describe the problem you want to solve and the expected behavior.
 
 ### Submitting code (pull requests)
@@ -61,7 +61,7 @@ See "Key design decisions" in `docs/architecture.md` — especially:
 
 ### 报告问题（Issue）
 
-- **Bug**：说明复现步骤、期望/实际行为、CST 版本与 Python 版本；附 MCP 日志（`%LOCALAPPDATA%\claude-cli-nodejs\Cache\<工作目录编码>\mcp-logs-*.jsonl` 中的 `Server stderr`）与 `cst_get_messages` 输出。
+- **Bug**：说明复现步骤、期望/实际行为、CST 版本与 Python 版本；附所用 MCP 客户端的 server 日志（Claude Code 中为 `%LOCALAPPDATA%\claude-cli-nodejs\Cache\<工作目录编码>\mcp-logs-*.jsonl` 里的 `Server stderr`）与 `cst_get_messages` 输出。
 - **功能请求**：说明要解决的问题与预期行为。
 
 ### 提交代码（Pull Request）

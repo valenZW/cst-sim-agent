@@ -1,7 +1,7 @@
 # CST-sim-agent Architecture / CST-sim-agent 架构
 
-> This document describes the plugin's code organization and key design decisions, for contributors and maintainers. For a structural overview, see README "Directory structure"; this document focuses on "how the parts cooperate" and "why it is designed this way".
-> 本文档描述插件的代码组织与关键设计决策，面向贡献者与维护者。结构概览见 README「目录结构」；本文档聚焦「各部分如何协作」与「为什么这样设计」。
+> This document describes the suite's code organization and key design decisions, for contributors and maintainers. For a structural overview, see README "Directory structure"; this document focuses on "how the parts cooperate" and "why it is designed this way".
+> 本文档描述套件的代码组织与关键设计决策，面向贡献者与维护者。结构概览见 README「目录结构」；本文档聚焦「各部分如何协作」与「为什么这样设计」。
 
 ---
 
@@ -95,19 +95,19 @@ Geometry/solver tools take the same chain; only the thin `server.py` wrapper cha
 
 ```
 MCP-capable client (e.g. Claude Code plugin sandbox)
-  ├─ MCP stdio → src/server.py (launched by `py -3` on plugin start)
+  ├─ MCP stdio → src/server.py (launched by `py -3` when the host starts the server)
   ├─ hooks     → hooks/*.py (events: PreToolUse / PostToolUse / Stop; remind only)
   └─ skill     → skills/cst-expert/ (knowledge base: read on demand by the agent)
 CST Studio Suite (separate process, connected via COM)
 ```
 
-- The plugin and CST are two separate processes: the MCP server communicates with CST via the official `cst.interface` → COM;
-- The knowledge base lives inside the plugin (`skills/cst-expert/references/`), no out-of-plugin path dependencies;
-- All hooks locate scripts via `${CLAUDE_PLUGIN_ROOT}`, so the plugin directory can be placed anywhere.
+- The suite and CST are two separate processes: the MCP server communicates with CST via the official `cst.interface` → COM;
+- The knowledge base lives inside the suite (`skills/cst-expert/references/`), no out-of-suite path dependencies;
+- In the Claude Code plugin packaging, hooks locate scripts via `${CLAUDE_PLUGIN_ROOT}`, so the plugin directory can be placed anywhere.
 
 ### 6. Future evolution roadmap
 
-> Guiding principle: **let the harness's (Claude Code's) capability boundary decide the plugin's evolution boundary**. Capabilities the harness natively provides (long context, prompt caching, on-demand Read, subagents, hooks, skills, session-level memory) are not rebuilt; the plugin only builds its own mechanism where a harness capability becomes a bottleneck. Every item below marks its "trigger scenario" — do it when reached, don't stack technology early.
+> Guiding principle: **let the host harness's (e.g. Claude Code's) capability boundary decide the suite's evolution boundary**. Capabilities the harness natively provides (long context, prompt caching, on-demand Read, subagents, hooks, skills, session-level memory) are not rebuilt; the suite only builds its own mechanism where a harness capability becomes a bottleneck. Every item below marks its "trigger scenario" — do it when reached, don't stack technology early.
 
 #### 6.1 Structured knowledge base (near-term, low cost)
 
@@ -118,7 +118,7 @@ CST Studio Suite (separate process, connected via COM)
 
 #### 6.2 When to introduce RAG (mid/long-term, and restrained)
 
-Claude Code's long context + prompt caching + on-demand Read already covers most "library big enough, readable" scenarios — **at most scales, reading the static library directly beats RAG**. RAG is not the default option; it brings three ongoing costs (embedding model, vector store, update pipeline) plus recall-relevance and hallucination-amplification risk. Only introduce it when any of these appears:
+A typical agent host's (e.g. Claude Code's) long context + prompt caching + on-demand Read already covers most "library big enough, readable" scenarios — **at most scales, reading the static library directly beats RAG**. RAG is not the default option; it brings three ongoing costs (embedding model, vector store, update pipeline) plus recall-relevance and hallucination-amplification risk. Only introduce it when any of these appears:
 
 | Trigger scenario | Rationale |
 |------------------|-----------|
@@ -248,19 +248,19 @@ hooks 与 skill 是平行的约束机制（见决策 7、扩展点）。
 
 ```
 MCP 客户端（如 Claude Code 插件沙箱）
-  ├─ MCP stdio → src/server.py（插件启动时 `py -3` 拉起）
+  ├─ MCP stdio → src/server.py（宿主启动时由 `py -3` 拉起）
   ├─ hooks     → hooks/*.py（事件触发：PreToolUse / PostToolUse / Stop，只提醒）
   └─ skill     → skills/cst-expert/（知识库：agent 按需 Read）
 CST Studio Suite（独立进程，通过 COM 连接）
 ```
 
-- 插件与 CST 是两个独立进程：MCP server 通过官方 `cst.interface` → COM 与 CST 通信；
-- 知识库在插件内（`skills/cst-expert/references/`），无插件外路径依赖；
-- hooks 全部用 `${CLAUDE_PLUGIN_ROOT}` 定位脚本，插件目录可任意放置。
+- 套件与 CST 是两个独立进程：MCP server 通过官方 `cst.interface` → COM 与 CST 通信；
+- 知识库在套件内（`skills/cst-expert/references/`），无套件外路径依赖；
+- Claude Code 插件封装下 hooks 用 `${CLAUDE_PLUGIN_ROOT}` 定位脚本，插件目录可任意放置。
 
 ### 六、未来演进路线
 
-> 演进总原则：**让 harness（Claude Code）的能力边界决定插件的演进边界**。harness 已原生提供的能力（长上下文、prompt caching、按需 Read、subagent、hooks、skills、会话级记忆）不重复自造；只在 harness 能力出现瓶颈的环节，插件才需要自建机制。本节的每一条都标注「触发场景」，达到才做，不提前堆技术。
+> 演进总原则：**让宿主 harness（如 Claude Code）的能力边界决定套件的演进边界**。harness 已原生提供的能力（长上下文、prompt caching、按需 Read、subagent、hooks、skills、会话级记忆）不重复自造；只在 harness 能力出现瓶颈的环节，套件才需要自建机制。本节的每一条都标注「触发场景」，达到才做，不提前堆技术。
 
 #### 6.1 知识库结构化（近期、低成本）
 
@@ -271,13 +271,13 @@ CST Studio Suite（独立进程，通过 COM 连接）
 
 #### 6.2 RAG 的引入时机（中远期、且克制）
 
-Claude Code 的长上下文 + prompt caching + 按需 Read 已经覆盖了「库足够大、读得动」的大部分场景——**在绝大多数规模下，直接读静态库优于 RAG**。RAG 不是默认选项，它带来三套持续成本（embedding 模型、向量库、更新管线）+ 召回相关性与幻觉放大的风险。只有出现以下任一场景才值得引入：
+宿主（如 Claude Code）的长上下文 + prompt caching + 按需 Read 已经覆盖了「库足够大、读得动」的大部分场景——**在绝大多数规模下，直接读静态库优于 RAG**。RAG 不是默认选项，它带来三套持续成本（embedding 模型、向量库、更新管线）+ 召回相关性与幻觉放大的风险。只有出现以下任一场景才值得引入：
 
 | 触发场景 | 判断依据 |
 |---------|---------|
 | **库规模超出上下文承载** | 经验累积到数千条、且为多用户贡献，连「全量索引」都放不进上下文 |
 | **需要语义召回而非精确匹配** | 用户问「类似我的共形天线的问题」，不是关键词命中，而是结构/物理相似性的向量召回 |
-| **知识源超出插件可控范围** | 要把完整 CST 官方文档（数十 GB Online Help）+ 社区经验纳为知识源，静态内嵌不可能 |
+| **知识源超出套件可控范围** | 要把完整 CST 官方文档（数十 GB Online Help）+ 社区经验纳为知识源，静态内嵌不可能 |
 | **多用户分布式累积** | 经验由社区多人沉淀，需要中心化索引与更新管线 |
 
 - **演进形态**：RAG 作为**检索层**而非「回答层」——先检索，把命中的知识块注入上下文，再由 LLM 推理。与当前「静态库 + 查库」**互补而非替代**：静态库保持 80% 高频操作一次写对，RAG 只覆盖长尾。

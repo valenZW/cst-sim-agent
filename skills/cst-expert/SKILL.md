@@ -7,8 +7,8 @@ description: This skill should be used for any CST Studio Suite simulation task 
 
 ## 当前状态
 
-- 插件工具组1-8 已在真实 CST 上实测通过（连接/保存/求解器/弹窗/查询/SBR/建模/材料/参数扫描）。
-- 本插件面向通用 CST 仿真自动化，适用于任何 CST 建模/求解/后处理任务。
+- 工具组 1–8 已在真实 CST 上实测通过（连接/保存/求解器/弹窗/查询/SBR/建模/材料/参数扫描）。
+- 本套件面向通用 CST 仿真自动化，适用于任何 CST 建模/求解/后处理任务。
 
 ## 核心原则
 
@@ -23,18 +23,18 @@ description: This skill should be used for any CST Studio Suite simulation task 
 
 | 铁律 | 概要 |
 |------|------|
-| 🔴 写 VBA 前必查 `vba_syntax/` | 凭记忆写 CST VBA = 违规；先读插件内 `references/knowledge/vba_syntax/` 对应文件 |
+| 🔴 写 VBA 前必查 `vba_syntax/` | 凭记忆写 CST VBA = 违规；先读套件内 `references/knowledge/vba_syntax/` 对应文件 |
 | 🔴 四条记录铁律 | ①错误原文禁摘写 ②排障第0步确认输入存在 ③超时≠故障 ④VBA后必查消息+状态 |
 | 🔴 代码注释规范 | 改 `src/*.py` 必带【文件思路】+行注释（中英文均可） |
 | 🔴 兜底查文档 | 语法库查不到 → 查 CST 官方文档（Online Help），禁止凭记忆盲试 |
 | ⚠️ MCP 不可用排障 | 先读 stderr jsonl 日志，不猜；勿用 cache 目录作判据 |
 
-> **机制化**：以上铁律已由插件 hooks **按需注入**——仅当调用 `cst_*` 工具时触发：写 VBA 前（`pre_vba`，`additionalContext` + `systemMessage` 双通道注入）、VBA 后（`post_vba`，含下次写前查库）、关键操作后（`post_mutate`）、涉 CST 会话收尾（`stop_check`，读 transcript 判断），见插件 `hooks/` 目录。**不调用 cst_* 工具不注入**；hook 只提醒不阻断；铁律的详细理由与扩展规则仍以 references 为准。
+> **机制化**：以上铁律已由套件 hooks **按需注入**——仅当调用 `cst_*` 工具时触发：写 VBA 前（`pre_vba`，`additionalContext` + `systemMessage` 双通道注入）、VBA 后（`post_vba`，含下次写前查库）、关键操作后（`post_mutate`）、涉 CST 会话收尾（`stop_check`，读 transcript 判断），见 `hooks/` 目录。**不调用 cst_* 工具不注入**；hook 只提醒不阻断；铁律的详细理由与扩展规则仍以 references 为准。
 
 ## 任务收尾流程（每次仿真后强制执行）
 
 1. 从本轮会话记录识别经验增量：新错误、新 VBA 对象/方法、新工作流、新求解器。
-2. 按维度写入插件内 `references/knowledge/` 对应文件（避坑清单 / vba_syntax / 经验库模板）。
+2. 按维度写入套件内 `references/knowledge/` 对应文件（避坑清单 / vba_syntax / 经验库模板）。
 3. 向用户逐条确认后写入，每条附时间戳；禁止无时间戳无来源的裸经验。
 
 ## 案例深度学习流程（任务启动时执行）
@@ -59,4 +59,4 @@ description: This skill should be used for any CST Studio Suite simulation task 
 
 ## 权威源说明
 
-本文件是 cst-expert Skill 的**唯一权威源**，随插件分发（插件根 `skills/cst-expert/SKILL.md`）。知识库（`references/knowledge/`）随插件内嵌，无需外部依赖。
+本文件是 cst-expert Skill 的**唯一权威源**，随套件分发（套件根 `skills/cst-expert/SKILL.md`）。知识库（`references/knowledge/`）随套件内嵌，无需外部依赖。
